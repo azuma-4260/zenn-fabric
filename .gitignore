@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.env*
+
+# 取得した地図データのJSONキャッシュ（図の fig.json は残す）
+idea/*/out/*.json
+!idea/peek2/out/fig.json
