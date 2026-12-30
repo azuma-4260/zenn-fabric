@@ -25,6 +25,10 @@ flowchart LR
 | `ingest_overture` | Overture の建物をショートカット越しに読んで測る |
 | `join_roads` | 建物に最寄りの道の方角を付ける |
 | `aggregate` | 棟数、比、95%区間を出し、CSV も書く |
+| `confirm` | 下見に使っていない場所だけで、太陽の力と道の力を計算し直す |
+| `bases` | 米軍基地と自衛隊の施設の中と外を比べる |
+| `foreign` | 外国人の多い地域を、同じ市区町村のほかの地域と比べる |
+| `north` | 家の形だけで北を当てる |
 | `probe_overture` | 小さい範囲を1回読み、つながるかと速さを確かめる |
 
 ## パイプラインに渡す値
@@ -41,9 +45,10 @@ flowchart LR
 2. レイクハウスの `Files` に、Azure Blob Storage のショートカットを作る。
    - 接続先: `https://overturemapswestus2.blob.core.windows.net/release`。**コンテナの `release` まで書く**。アカウントだけだと、匿名の接続テストに失敗する。
    - 認証: 匿名。名前: `overture_release`。
-3. 手元で `uv tool install ms-fabric-cli` と `fab auth login` を行う。
-4. [fx.py](tools/fx.py) の `WS`(ワークスペースの番号)と `LH`(レイクハウスの番号)、[make_pipeline.py](tools/make_pipeline.py) の `WS`、各ノートブックの先頭にある番号を自分のものに替える。
-5. 取り込んで動かす。
+3. ワークスペースの設定 → Data Engineering/Science → Spark 設定 → 高コンカレンシーで、「パイプラインで複数のノートブックを実行する」を有効にする。全工程が1つの Spark セッションを使い回す。
+4. 手元で `uv tool install ms-fabric-cli` と `fab auth login` を行う。
+5. [fx.py](tools/fx.py) の `WS`(ワークスペースの番号)と `LH`(レイクハウスの番号)、[make_pipeline.py](tools/make_pipeline.py) の `WS`、各ノートブックの先頭にある番号を自分のものに替える。
+6. 取り込んで動かす。
    ```sh
    python3 fabric/tools/make_pipeline.py
    uv run --with ms-fabric-cli python fabric/tools/fx.py deploy minami_lib ingest_gsi ingest_overture join_roads aggregate
@@ -55,7 +60,8 @@ Overture の版は最長60日で公開が終わる。`release` には公開中�
 
 ## つまずいた所
 - **ショートカットのフォルダを Spark で開くと、一覧が終わらない。** Overture の置き場は階層つき(ADLS Gen2)で、Blob 型のショートカットではフォルダの中に自分自身が見えた。ADLS Gen2 型のショートカットは、匿名の接続では作れなかった。そこで、ファイル名だけを公開の置き場の一覧から取り、中身はショートカットから読んでいる。
-- **ノートブックを続けて動かすと HTTP 430 で断られることがある。** 試用版の F4 で使える Spark は最大16 vCore で、標準の構成では1本で使い切る。前の1本の片付けが終わるまで次は始められない。
+- **パイプラインの2本目のノートブックが、毎回 HTTP 430 で断られた。** 試用版の F4 で使える Spark は最大16 vCore で、標準の構成では1本で使い切る。前のノートブックの片付けが終わる前に次が始まるのが原因だった。上の設定と、各工程に付けた同じセッションタグ(`minami`)で、1つのセッションを使い回すと通った。
+- **shapely も、ベクトルタイルを読むライブラリも、標準の環境には入っていない。** 追加せずに済むよう、必要な計算は numpy と scipy だけで書いた。
 
 ## テスト
 下見の実装、shapely、シミュレーションと突き合わせる。
