@@ -1,0 +1,338 @@
+{
+  "properties": {
+    "activities": [
+      {
+        "name": "use_gsi",
+        "type": "IfCondition",
+        "dependsOn": [],
+        "typeProperties": {
+          "expression": {
+            "value": "@contains(pipeline().parameters.maps, 'gsi')",
+            "type": "Expression"
+          },
+          "ifTrueActivities": [
+            {
+              "name": "ingest_gsi",
+              "type": "TridentNotebook",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{ingest_gsi.Notebook}}",
+                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "parameters": {
+                  "region": {
+                    "value": {
+                      "value": "@pipeline().parameters.region",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": {
+                      "value": "@pipeline().parameters.bbox",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
+            },
+            {
+              "name": "join_roads_gsi",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "ingest_gsi",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{join_roads.Notebook}}",
+                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "parameters": {
+                  "region": {
+                    "value": {
+                      "value": "@pipeline().parameters.region",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": {
+                      "value": "@pipeline().parameters.bbox",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "release": {
+                    "value": {
+                      "value": "@pipeline().parameters.release",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "min_ns": {
+                    "value": {
+                      "value": "@pipeline().parameters.min_ns",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "source": {
+                    "value": "gsi",
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
+            },
+            {
+              "name": "aggregate_gsi",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "join_roads_gsi",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{aggregate.Notebook}}",
+                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "parameters": {
+                  "region": {
+                    "value": {
+                      "value": "@pipeline().parameters.region",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": {
+                      "value": "@pipeline().parameters.bbox",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "source": {
+                    "value": "gsi",
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "use_overture",
+        "type": "IfCondition",
+        "dependsOn": [
+          {
+            "activity": "use_gsi",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "expression": {
+            "value": "@contains(pipeline().parameters.maps, 'overture')",
+            "type": "Expression"
+          },
+          "ifTrueActivities": [
+            {
+              "name": "ingest_overture",
+              "type": "TridentNotebook",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{ingest_overture.Notebook}}",
+                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "parameters": {
+                  "region": {
+                    "value": {
+                      "value": "@pipeline().parameters.region",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": {
+                      "value": "@pipeline().parameters.bbox",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "release": {
+                    "value": {
+                      "value": "@pipeline().parameters.release",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
+            },
+            {
+              "name": "join_roads_overture",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "ingest_overture",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{join_roads.Notebook}}",
+                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "parameters": {
+                  "region": {
+                    "value": {
+                      "value": "@pipeline().parameters.region",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": {
+                      "value": "@pipeline().parameters.bbox",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "release": {
+                    "value": {
+                      "value": "@pipeline().parameters.release",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "min_ns": {
+                    "value": {
+                      "value": "@pipeline().parameters.min_ns",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "source": {
+                    "value": "overture",
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
+            },
+            {
+              "name": "aggregate_overture",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "join_roads_overture",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{aggregate.Notebook}}",
+                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "parameters": {
+                  "region": {
+                    "value": {
+                      "value": "@pipeline().parameters.region",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": {
+                      "value": "@pipeline().parameters.bbox",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "source": {
+                    "value": "overture",
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "parameters": {
+      "region": {
+        "type": "string",
+        "defaultValue": "kagawa"
+      },
+      "bbox": {
+        "type": "string",
+        "defaultValue": "133.45,34.00,134.45,34.60"
+      },
+      "release": {
+        "type": "string",
+        "defaultValue": "2026-12-16.0"
+      },
+      "maps": {
+        "type": "string",
+        "defaultValue": "gsi,overture"
+      },
+      "min_ns": {
+        "type": "string",
+        "defaultValue": "0"
+      }
+    }
+  }
+}

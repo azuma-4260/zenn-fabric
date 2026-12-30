@@ -1,0 +1,65 @@
+# Fabric で動かすもの
+
+建物の輪郭から「どちら側に開いた形か」を測り、区画ごとの南北比を出す。何をどう数えるかは [method.md](../idea/plan/method.md)、データの版と出典は [data.md](../idea/plan/data.md) にある。
+
+## 流れ
+```mermaid
+flowchart LR
+  A[国土地理院<br>PMTiles] -->|必要なタイルだけ保存| B[ingest_gsi]
+  C[Overture Maps<br>Azure の公開の置き場] -->|OneLake ショートカット<br>写しを作らない| D[ingest_overture]
+  C -->|道路| E
+  B --> S[(stg_building<br>stg_road)]
+  D --> S
+  S --> E[join_roads]
+  E --> F[(building<br>1棟1行)]
+  F --> G[aggregate]
+  G --> H[(cell_stats<br>1区画1行)]
+  G --> I[(group_stats<br>まとめ)]
+```
+パイプライン `minami` が、国土地理院、Overture の順に、取り込みから集計までを通す。
+
+| もの | 役目 |
+|---|---|
+| `minami_lib` | 計算の本体。ほかのノートブックが `%run` で読み込む。Fabric に標準で入っているライブラリだけを使う |
+| `ingest_gsi` | 国土地理院のタイルを、必要な範囲だけ約32MBのかたまりでレイクハウスに置き、測る。取得済みのかたまりは取り直さない |
+| `ingest_overture` | Overture の建物をショートカット越しに読んで測る |
+| `join_roads` | 建物に最寄りの道の方角を付ける |
+| `aggregate` | 棟数、比、95%区間を出し、CSV も書く |
+| `probe_overture` | 小さい範囲を1回読み、つながるかと速さを確かめる |
+
+## パイプラインに渡す値
+| 名前 | 例 | 意味 |
+|---|---|---|
+| `region` | `kagawa` | 結果に付ける名前。同じ名前で動かすと、その分だけを入れ替える |
+| `bbox` | `133.45,34.00,134.45,34.60` | 西,南,東,北。0.05度の倍数にする。空なら全部 |
+| `release` | `2026-12-16.0` | Overture の版 |
+| `maps` | `gsi,overture` | 使う地図 |
+| `min_ns` | `0` | 南か北に開いた建物がこれより少ない区画は、道を探さず落とす |
+
+## 自分のワークスペースで動かす
+1. Fabric の試用版を始め、ワークスペースとレイクハウス `minami` を作る(レイクハウスのスキーマは無しにする)。
+2. レイクハウスの `Files` に、Azure Blob Storage のショートカットを作る。
+   - 接続先: `https://overturemapswestus2.blob.core.windows.net/release`。**コンテナの `release` まで書く**。アカウントだけだと、匿名の接続テストに失敗する。
+   - 認証: 匿名。名前: `overture_release`。
+3. 手元で `uv tool install ms-fabric-cli` と `fab auth login` を行う。
+4. [fx.py](tools/fx.py) の `WS`(ワークスペースの番号)と `LH`(レイクハウスの番号)、[make_pipeline.py](tools/make_pipeline.py) の `WS`、各ノートブックの先頭にある番号を自分のものに替える。
+5. 取り込んで動かす。
+   ```sh
+   python3 fabric/tools/make_pipeline.py
+   uv run --with ms-fabric-cli python fabric/tools/fx.py deploy minami_lib ingest_gsi ingest_overture join_roads aggregate
+   uv run --with ms-fabric-cli python fabric/tools/fx.py deploy minami
+   uv run --with ms-fabric-cli python fabric/tools/fx.py run minami
+   ```
+
+Overture の版は最長60日で公開が終わる。`release` には公開中の版を渡す。
+
+## つまずいた所
+- **ショートカットのフォルダを Spark で開くと、一覧が終わらない。** Overture の置き場は階層つき(ADLS Gen2)で、Blob 型のショートカットではフォルダの中に自分自身が見えた。ADLS Gen2 型のショートカットは、匿名の接続では作れなかった。そこで、ファイル名だけを公開の置き場の一覧から取り、中身はショートカットから読んでいる。
+- **ノートブックを続けて動かすと HTTP 430 で断られることがある。** 試用版の F4 で使える Spark は最大16 vCore で、標準の構成では1本で使い切る。前の1本の片付けが終わるまで次は始められない。
+
+## テスト
+下見の実装、shapely、シミュレーションと突き合わせる。
+```sh
+uv run --with numpy --with pandas --with pyarrow --with scipy --with shapely --with pytest pytest fabric/tests
+```
+手元で同じ範囲を測るときは [local_run.py](tools/local_run.py) を使う。

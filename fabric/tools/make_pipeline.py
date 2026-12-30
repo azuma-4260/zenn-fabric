@@ -1,0 +1,57 @@
+"""パイプラインの定義 fabric/minami.DataPipeline/pipeline-content.json を作る。ノートブックの番号は fx.py deploy が埋める"""
+import json
+from pathlib import Path
+
+WS = "61b96a79-5765-43b4-8894-ae27ff1bc0c9"
+PARAMS = {
+    "region": ("kagawa", "結果に付ける名前"),
+    "bbox": ("133.45,34.00,134.45,34.60", "西,南,東,北。空なら全部"),
+    "release": ("2026-12-16.0", "Overture の版"),
+    "maps": ("gsi,overture", "使う地図"),
+    "min_ns": ("0", "南か北に開いた建物がこれより少ない区画は、道を探さない"),
+}
+
+
+def ref(k):
+    return {"value": {"value": f"@pipeline().parameters.{k}", "type": "Expression"}, "type": "string"}
+
+
+def notebook(name, book, params, after=None, **fixed):
+    p = {k: ref(k) for k in params} | {k: {"value": v, "type": "string"} for k, v in fixed.items()}
+    return {
+        "name": name, "type": "TridentNotebook",
+        "dependsOn": [{"activity": after, "dependencyConditions": ["Succeeded"]}] if after else [],
+        "policy": {"timeout": "0.06:00:00", "retry": 0, "retryIntervalInSeconds": 60, "secureOutput": False, "secureInput": False},
+        "typeProperties": {"notebookId": "{{" + book + ".Notebook}}", "workspaceId": WS, "parameters": p, "sessionTag": "minami"},
+    }
+
+
+def one_map(m, after=None):
+    first = ["region", "bbox"] + (["release"] if m == "overture" else [])
+    return {
+        "name": f"use_{m}", "type": "IfCondition",
+        "dependsOn": [{"activity": after, "dependencyConditions": ["Succeeded"]}] if after else [],
+        "typeProperties": {
+            "expression": {"value": f"@contains(pipeline().parameters.maps, '{m}')", "type": "Expression"},
+            "ifTrueActivities": [
+                notebook(f"ingest_{m}", f"ingest_{m}", first),
+                notebook(f"join_roads_{m}", "join_roads", ["region", "bbox", "release", "min_ns"], f"ingest_{m}", source=m),
+                notebook(f"aggregate_{m}", "aggregate", ["region", "bbox"], f"join_roads_{m}", source=m),
+            ],
+        },
+    }
+
+
+# 試用版の F4 では Spark を同時に1本しか動かせない。2つの地図は順に処理し、sessionTag で全工程が1つのセッションを使い回す。
+# 使い回さないと、前のノートブックの片付けが終わる前に次が始まり、HTTP 430 で断られる
+body = {"properties": {
+    "activities": [one_map("gsi"), one_map("overture", "use_gsi")],
+    "parameters": {k: {"type": "string", "defaultValue": v} for k, (v, _) in PARAMS.items()},
+}}
+d = Path(__file__).parents[1] / "minami.DataPipeline"
+d.mkdir(exist_ok=True)
+(d / "pipeline-content.json").write_text(json.dumps(body, ensure_ascii=False, indent=2) + "\n")
+(d / ".platform").write_text(json.dumps({
+    "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+    "metadata": {"type": "DataPipeline", "displayName": "minami"},
+    "config": {"version": "2.0", "logicalId": "00000000-0000-0000-0000-000000000000"}}, indent=2) + "\n")

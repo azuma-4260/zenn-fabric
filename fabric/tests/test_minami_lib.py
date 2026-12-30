@@ -1,0 +1,235 @@
+"""測り方の本体を、別の実装(下見の notch.py と shapely)と突き合わせる。
+uv run --with numpy --with pandas --with pyarrow --with scipy --with shapely --with pytest pytest fabric/tests"""
+import math
+import runpy
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+import shapely
+import shapely.affinity
+
+ROOT = Path(__file__).parents[2]
+lib = runpy.run_path(str(ROOT / "fabric/minami_lib.Notebook/notebook-content.py"))
+sys.path.insert(0, str(ROOT / "idea/peek2"))
+import notch  # noqa: E402
+
+KX, KY = 111320, 110950
+
+
+def houses(n, seed):
+    """L字やコの字を回して、世界のいろいろな場所に置く"""
+    r = np.random.default_rng(seed)
+    out = []
+    for _ in range(n):
+        w, h, a, b = r.uniform(6, 20), r.uniform(6, 20), r.uniform(1, 5), r.uniform(1, 5)
+        p = np.array([(0, 0), (w, 0), (w, h - b), (w - a, h - b), (w - a, h), (0, h), (0, 0)])
+        if r.random() < 0.3:
+            p = np.array([(0, 0), (w, 0), (w, h), (w * 0.7, h), (w * 0.7, h - b), (w * 0.3, h - b), (w * 0.3, h), (0, h), (0, 0)])
+        t = r.uniform(0, 2 * math.pi)
+        p = p @ np.array([[math.cos(t), math.sin(t)], [-math.sin(t), math.cos(t)]])
+        lon, lat = r.uniform(-179, 179), r.uniform(-60, 70)
+        out.append([(lon + x / (KX * math.cos(math.radians(lat))), lat + y / KY) for x, y in p.tolist()])
+        out[-1][-1] = out[-1][0]
+    return out
+
+
+def measure(rings):
+    wkb = [shapely.to_wkb(shapely.Polygon(g)) for g in rings]
+    return lib["measure"](*lib["wkb_coords"](wkb, 3))
+
+
+def test_notch_matches_pilot():
+    G = houses(5000, 1)
+    d = measure(G)
+    seen = 0
+    for i, g in enumerate(G):
+        k = KX * math.cos(math.radians(g[0][1]))
+        want = notch.notch([((x - g[0][0]) * k, (y - g[0][1]) * KY) for x, y in g])
+        got = d.heading[i] if d.area[i] <= 300 else math.nan
+        assert (want is None) == math.isnan(got)
+        if want is not None:
+            seen += 1
+            assert abs((got - want + 180) % 360 - 180) < 1e-3
+    assert seen > 2000
+
+
+@pytest.mark.parametrize("cut,want", [("SE", None), ("S", "S"), ("N", "N"), ("E", "E"), ("W", "W")])
+def test_open_side(cut, want):
+    """南の辺の真ん中がへこんだコの字は「南」。角が欠けたL字は境目なので None 以外の隣り合う方角になる"""
+    u = [(0, 0), (4, 0), (4, 4), (8, 4), (8, 0), (12, 0), (12, 10), (0, 10), (0, 0)]
+    turn = {"S": 0, "E": 90, "N": 180, "W": 270}
+    if cut in turn:
+        p = shapely.affinity.rotate(shapely.Polygon(u), turn[cut], origin=(0, 0))
+    else:
+        p = shapely.Polygon([(0, 0), (8, 0), (8, 4), (12, 4), (12, 10), (0, 10), (0, 0)])
+    k = KX * math.cos(math.radians(35))
+    d = measure([[(139 + x / k, 35 + y / KY) for x, y in p.exterior.coords]])
+    got = lib["direction"](d.heading)[0]
+    assert got == want if want else got in ("S", "E")
+
+
+def test_direction_edges():
+    assert lib["direction"]([-45, 45, 135, -135, 180, -180, math.nan]).tolist() == ["E", "N", "W", "S", "W", "W", None]
+
+
+def test_other_geometry_is_skipped():
+    P = shapely.Polygon([(0, 0), (1, 0), (1, 1), (0, 0)])
+    col = [shapely.to_wkb(g) for g in (shapely.Point(0, 0), P, shapely.MultiPolygon([P]), P)]
+    xy, n = lib["wkb_coords"](col, 3)
+    assert n.tolist() == [0, 4, 0, 4] and len(xy) == 8
+
+
+def test_nearest_road_matches_shapely():
+    r = np.random.default_rng(3)
+    lon, lat = 139.7 + r.uniform(0, 0.01, 3000), 35.7 + r.uniform(0, 0.01, 3000)
+    lines = [np.cumsum(np.vstack([[139.7 + r.uniform(0, 0.01), 35.7 + r.uniform(0, 0.01)], r.normal(0, 4e-4, (r.integers(1, 6), 2))]), axis=0) for _ in range(150)]
+    ang, dist = lib["road_angle"](lon, lat, *lib["wkb_coords"]([shapely.to_wkb(shapely.LineString(l)) for l in lines], 2))
+    o = np.array([139.7, 35.7])
+    K = np.array([KX * math.cos(math.radians(35.7)), KY])
+    L = shapely.MultiLineString([(l - o) * K for l in lines])
+    P = shapely.points((np.column_stack([lon, lat]) - o) * K)
+    want = shapely.distance(P, L)
+    assert np.array_equal(np.isnan(dist), want > 25) and 500 < np.isfinite(dist).sum() < 2900
+    ok = want <= 25
+    assert np.allclose(dist[ok], want[ok], atol=1e-6)
+    end = shapely.get_coordinates(P[ok]) + dist[ok, None] * np.column_stack([np.cos(np.radians(ang[ok])), np.sin(np.radians(ang[ok]))])
+    assert shapely.distance(shapely.points(end), L).max() < 1e-6
+
+
+def test_tile_number_round_trip():
+    r = np.random.default_rng(5)
+    x, y = r.integers(0, 65536, 2000), r.integers(0, 65536, 2000)
+    assert [a.tolist() for a in lib["id_xy"](lib["zxy_id"](x, y))] == [x.tolist(), y.tolist()]
+
+
+def test_road_reaches_neighbour_cells():
+    """区画の境目のすぐ東を通る道は、西の区画の家からも見える"""
+    import pandas as pd
+    road = shapely.to_wkb(shapely.LineString([(139.05005, 35.01), (139.05005, 35.02)]))
+    r = lib["road_cells"](pd.DataFrame({"geometry": [road]}))
+    assert sorted(r.cell_x) == [2780, 2781] and set(r.cell_y) == {700}
+
+
+def town(seed, cells=60, south=1.5, pull=1.4, lump=0.0):
+    """太陽の力 south と道の力 pull が分かっている町を作る。lump は、同じ向きの家が固まる強さ"""
+    import pandas as pd
+    r = np.random.default_rng(seed)
+    n = cells * 1500
+    cy, cx, b = np.repeat(np.arange(700, 700 + cells), 1500), np.full(n, 2780), r.integers(0, 100, n)
+    road = r.choice(list("ENWS"), n)
+    push = np.exp(r.normal(0, lump, (cells, 100)))[cy - 700, b] if lump else 1
+    w = {"S": south * push * np.where(road == "S", pull, 1), "N": np.where(road == "N", pull, 1.0), "E": np.where(road == "E", pull, 1.0), "W": np.where(road == "W", pull, 1.0)}
+    P = np.column_stack([w[k] * np.ones(n) for k in "SNEW"])
+    o = np.array(list("SNEW"))[(r.random((n, 1)) > np.cumsum(P / P.sum(1, keepdims=True), axis=1)).sum(1).clip(0, 3)]
+    return pd.DataFrame({"cell_y": cy, "cell_x": cx, "lat": (cy + (b // 10 + 0.5) / 10) / 20, "lon": (cx + (b % 10 + 0.5) / 10) / 20, "area": 100.0, "open_dir": o, "road_dir": road})
+
+
+def test_known_forces_are_recovered():
+    c = lib["cell_stats"](lib["block_counts"](town(1)))
+    g = lib["group_stats"](c).set_index("name")
+    assert abs(g.ratio["sun"] - 1.5) < 0.06 and abs(g.ratio["street"] - 1.4) < 0.06 and abs(g.ratio["ew_all"] - 1) < 0.04
+    assert c[lib["COUNTS"]].to_numpy().sum() == 60 * 1500
+
+
+@pytest.mark.parametrize("lump", [0.0, 0.5])
+def test_interval_covers_truth(lump):
+    """同じ向きの家が固まっていても、95%区間がおおむね95%の割合で正しい値を含む"""
+    hit = tot = 0
+    for s in range(6):
+        d = town(10 + s, 100, 1.0, 1.0, lump)
+        c = lib["cell_stats"](lib["block_counts"](d))
+        # 固まりの強さがあるときの真の比は、大量に作って求める
+        true = 1.0 if not lump else TRUE.setdefault(lump, _true(lump))
+        hit += ((c.ns_all_lo <= true) & (c.ns_all_hi >= true)).sum()
+        tot += len(c)
+    assert 0.92 < hit / tot < 0.98, hit / tot
+
+
+TRUE = {}
+
+
+def _true(lump):
+    p = np.exp(np.random.default_rng(0).normal(0, lump, 2_000_000))
+    return (p / (p + 3)).mean() / (1 / (p + 3)).mean()
+
+
+def test_zero_counts_give_no_ratio():
+    d = town(2, 1).query("open_dir != 'N'")
+    c = lib["cell_stats"](lib["block_counts"](d))
+    assert math.isnan(c.ns_all[0]) and math.isnan(c.sun[0]) and c.ns_all_n[0] > 0 and c.ew_all[0] > 0
+
+
+def guess(heading, y=700):
+    import pandas as pd
+    return lib["north_guess"](pd.DataFrame({"cell_y": y, "cell_x": 2780, "heading": heading})).set_index("n")
+
+
+def test_north_guess():
+    r = np.random.default_rng(4)
+    even = guess(r.uniform(-180, 180, 5000))
+    assert abs(even.south[10] - 0.25) < 0.06          # 偏りが無ければ、でたらめと同じ
+    south = guess(np.concatenate([np.full(700, -90.0), r.uniform(-180, 180, 1300)]))
+    assert south.south[1000] == 1 and south.south[10] < south.south[100]
+    down_under = guess(np.concatenate([np.full(700, 90.0), r.uniform(-180, 180, 1300)]), y=-700)
+    assert down_under.south[1000] == 0 and down_under.sunny[1000] == 1
+    few = guess(r.uniform(-180, 180, 150))
+    assert few.south.notna().tolist() == [True, True, False, False]
+
+
+def test_place_matches_shapely():
+    r = np.random.default_rng(6)
+    lon, lat = 139 + r.uniform(0, 0.08, 4000), 35 + r.uniform(0, 0.06, 4000)
+    us = shapely.Polygon([(139.02, 35.02), (139.04, 35.02), (139.045, 35.04), (139.02, 35.035)], [[(139.03, 35.025), (139.035, 35.025), (139.035, 35.03), (139.03, 35.03)]])
+    sdf = shapely.box(139.035, 35.02, 139.05, 35.03)
+    other = shapely.MultiPolygon([shapely.box(139.0, 35.05, 139.01, 35.06), shapely.box(139.012, 35.03, 139.018, 35.04)])
+    base, where = lib["place"](lon, lat, [(i, k, lib["wkb_rings"](shapely.to_wkb(g))) for i, (k, g) in enumerate((("us", us), ("sdf", sdf), ("other", other)))])
+    P = shapely.points(lon, lat)
+    a, b, c = (shapely.contains(g, P) for g in (us, sdf, other))
+    assert np.array_equal(where == "in", a ^ b) and np.array_equal(where == "shared", a & b)
+    o = np.array([lon.mean(), lat.mean()])
+    K = np.array([KX * math.cos(math.radians(o[1])), KY])
+    flat = lambda g: shapely.transform(g, lambda v: (v - o) * K)
+    d = np.minimum(*(shapely.distance(flat(shapely.boundary(g)), flat(P)) for g in (us, sdf)))
+    out = (d <= 1500) & ~(a | b | c)
+    assert out.sum() > 500 and ((where == "out") != out).sum() <= 3   # 輪郭を点で置き換えた分のずれ
+    assert set(base[where == "in"]) == {0, 1}
+
+
+def test_base_names():
+    assert lib["base_kind"](["航空自衛隊三沢基地", "キャンプ・コートニー", "JGSDF Camp Itazuma", "旧米軍相模総合補給廠返還地", "饗庭野演習場", None]).tolist() == ["sdf", "us", "sdf", "other", "other", "other"]
+
+
+def test_mesh_code_matches_pilot():
+    r = np.random.default_rng(7)
+    src = (ROOT / "idea/derive/foreign.py").read_text()
+    ns = {}
+    exec(src[src.index("def mesh("):src.index("D={")], ns)
+    lon, lat = r.uniform(123, 145, 500), r.uniform(24, 45, 500)
+    assert [str(v) for v in lib["mesh_code"](lon, lat)] == [ns["mesh"](a, b) for a, b in zip(lat, lon)]
+
+
+def test_road_side_is_not_biased_by_the_notch():
+    """欠けの向きと道が無関係な町では、道の力は1倍になる。
+    建物の位置を頂点の平均にすると、欠けた側へ寄って約1.3倍以上の見かけの力が出る(下見の失敗)"""
+    r = np.random.default_rng(8)
+    k, rings = KX * math.cos(math.radians(35)), []
+    for i in range(12000):
+        w, h, a, b = r.uniform(8, 14), r.uniform(8, 14), r.uniform(2, 5), r.uniform(2, 5)
+        p = np.array([(0, 0), (w, 0), (w, h - b), (w - a, h - b), (w - a, h), (0, h), (0, 0)]) - (w / 2, h / 2)
+        t = r.uniform(0, 2 * math.pi)
+        p = p @ np.array([[math.cos(t), math.sin(t)], [-math.sin(t), math.cos(t)]]) + (i % 100 * 40, i // 100 * 30 + r.uniform(-4, 4))
+        rings.append([(139 + x / k, 35 + y / KY) for x, y in p.tolist()])
+        rings[-1][-1] = rings[-1][0]
+    d = measure(rings)
+    roads = [shapely.to_wkb(shapely.LineString([(138.99, 35 + (y * 30 + 15) / KY), (139.06, 35 + (y * 30 + 15) / KY)])) for y in range(-1, 121)]
+
+    def force(x, y):
+        rd, od = lib["direction"](lib["road_angle"](x, y, *lib["wkb_coords"](roads, 2))[0]), lib["direction"](d.heading)
+        n = {a + b: ((od == a) & (rd == b)).sum() for a in "NS" for b in "NS"}
+        return math.sqrt(n["SS"] / n["NS"] / (n["SN"] / n["NN"]))
+
+    corners = np.array([np.mean(g[:-1], axis=0) for g in rings])
+    assert abs(force(d.lon, d.lat) - 1) < 0.08
+    assert force(*corners.T) > 1.25
