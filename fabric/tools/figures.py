@@ -28,7 +28,7 @@ NE = "国の境目: Made with Natural Earth"
 
 
 def coast():
-    p = Path.home() / ".cache/minami/ne_110m.geojson"
+    p = Path.home() / ".cache/minami/ne_50m_coastline_v5.1.2.geojson"
     if not p.exists():
         p.parent.mkdir(parents=True, exist_ok=True)
         urllib.request.urlretrieve("https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_coastline.geojson", p)
@@ -141,10 +141,10 @@ def world():
     d = pd.read_csv(R / "overture/world_cells.csv")
     d = d[d.ns_side.notna()]
     fig = plt.figure(figsize=(11, 6.3))
-    head(fig, "南に開く家が多いのは、日本だけではない。南半球では北に開く",
+    head(fig, "南に開く家が多いのは、日本だけではない。南半球の中緯度では北に開く",
          f"最寄りの道が東か西にある家だけで数えた南北比。{len(d):,}区画。白い所は、OpenStreetMap に建物が十分に描かれていない", f"{OSM}\n海岸線: Made with Natural Earth", 0.975)
     norm = scale(fig, [0.05, 0.3, 0.2, 0.018], "南に開いた家 ÷ 北に開いた家")
-    ax = fig.add_axes([0, 0.06, 1, 0.8])
+    ax = fig.add_axes([0, 0.06, 1, 0.8], zorder=-1)
     ax.add_collection(coast())
     cells(ax, d, "ns_side", norm, 1.1)
     ax.set(xlim=(-170, 180), ylim=(-56, 72), aspect=1.2)

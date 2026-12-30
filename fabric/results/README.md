@@ -4,7 +4,7 @@
 
 | フォルダ | 元の地図 | 使うときの条件 |
 |---|---|---|
-| `gsi/` | 国土地理院 最適化ベクトルタイル(ETag `8f362ed1d08130b73c6936bc72d0fc76-2015`)を加工して作成。`japan_foreign.csv` は「令和2年国勢調査 地域メッシュ統計」(総務省統計局)も加工して作成 | 出典:国土地理院ウェブサイト(https://github.com/gsi-cyberjapan/optimal_bvmap)、政府統計の総合窓口(e-Stat)(https://www.e-stat.go.jp/) |
+| `gsi/` | 国土地理院 最適化ベクトルタイル(ETag `8f362ed1d08130b73c6936bc72d0fc76-2015`)を加工して作成。`japan_foreign.csv` は「令和2年国勢調査 地域メッシュ統計」と[「市区町村別メッシュ・コード一覧」](https://www.stat.go.jp/data/mesh/m_itiran.html)(どちらも総務省統計局)も加工して作成 | 出典:国土地理院ウェブサイト(https://github.com/gsi-cyberjapan/optimal_bvmap)、政府統計の総合窓口(e-Stat)(https://www.e-stat.go.jp/) |
 | `overture/` | Overture Maps `2026-12-16.0` のうち、元が OpenStreetMap の建物と道路、施設の輪郭 | © OpenStreetMap contributors, Overture Maps Foundation。[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で公開する。`japan_bases*.csv` の建物は国土地理院 |
 
 国の境目は Natural Earth(日本の立場の版、v5.1.2)。
