@@ -794,12 +794,13 @@ def log_run(step, version, **more):
 
 def save(df, table, source, version):
     """同じ範囲・同じ地図の行だけを入れ替える。何度動かしても同じ結果になる"""
+    from delta.tables import DeltaTable
     df = df.select(F.lit(region).alias("region"), F.lit(source).alias("source"), F.lit(version).alias("version"), "*")
-    w = df.write.partitionBy("region", "source")
-    if spark.catalog.tableExists(table):
-        w.mode("overwrite").option("replaceWhere", f"region = '{region}' AND source = '{source}'").saveAsTable(table)
-    else:
-        w.saveAsTable(table)
+    w = df.write.format("delta").partitionBy("region", "source").mode("overwrite")
+    # 前の実行が途中で失敗すると、名前だけで中身の無い表が残る。Delta の表として読めるときだけ、一部を入れ替える
+    if DeltaTable.isDeltaTable(spark, f"Tables/{table}"):
+        w = w.option("replaceWhere", f"region = '{region}' AND source = '{source}'")
+    w.save(f"Tables/{table}")
 
 # METADATA ********************
 

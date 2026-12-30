@@ -1,0 +1,78 @@
+"""Fabric が書き出した Files/export/*.csv から、記事に使う軽い集計表を fabric/results に作る。
+uv run --with numpy --with pandas --with pyarrow --with scipy python fabric/tools/summarize.py 書き出した CSV のフォルダ
+"""
+import runpy
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).parents[1]
+lib = runpy.run_path(str(ROOT / "minami_lib.Notebook/notebook-content.py"))
+src = Path(sys.argv[1])
+C = lib["COUNTS"]
+KEEP = ["cell_y", "cell_x", "lat", "lon", "country", "country_ja", "lat_band", "n_all", "n_house", "notched", "ns_all", "ns_all_lo", "ns_all_hi", "ns_all_n",
+        "ew_all", "ns_side", "ns_side_lo", "ns_side_hi", "ns_side_n", "sun", "sun_lo", "sun_hi", "street", "street_lo", "street_hi"]
+
+
+def pull(c, times=2000):
+    """道の側に開く力を、南北の家と東西の家から別々に出す。区間は区画を選び直して出す"""
+    s = c[C].to_numpy(float)
+    at = {k: i for i, k in enumerate(C)}
+    w = np.random.default_rng(1).multinomial(len(c), np.full(len(c), 1 / len(c)), size=times) @ s if len(c) > 1 else None
+    out = {}
+    for name, (a, b, p, q) in {"street_ns": ("S_S", "N_S", "N_N", "S_N"), "street_ew": ("E_E", "W_E", "W_W", "E_W")}.items():
+        f = lambda t: np.sqrt(t[..., at[a]] * t[..., at[p]] / (t[..., at[b]] * t[..., at[q]]))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out[name] = float(f(s.sum(0)))
+            if w is not None:
+                out[name + "_lo"], out[name + "_hi"] = np.nanquantile(f(w), [0.025, 0.975])
+    t = c[C].sum()
+    known = t[[k for k in C if k[-1] != "X"]].sum()
+    out["to_road"] = sum(t[f"{d}_{d}"] for d in "ENWS") / known
+    out["from_road"] = sum(t[f"{d}_{e}"] for d, e in ("EW", "WE", "NS", "SN")) / known
+    return out
+
+
+def table(c, by):
+    rows = []
+    for k, d in c.groupby(by):
+        g = lib["group_stats"](d).set_index("name")
+        r = dict(zip(by, k if isinstance(k, tuple) else (k,))) | {"cells": len(d), "houses_ns": int(d.ns_all_n.sum()), "notched": d.notched.median()}
+        for n in ("ns_all", "ns_side", "ew_side", "sun"):
+            r |= {n: g.ratio[n], n + "_lo": g.lo[n], n + "_hi": g.hi[n], n + "_median": g["median"][n]}
+        rows.append(r | pull(d))
+    return pd.DataFrame(rows)
+
+
+def write(d, *path):
+    p = ROOT.joinpath("results", *path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    d.to_csv(p, index=False, float_format="%.4g")
+    print(p.relative_to(ROOT), len(d), f"{p.stat().st_size / 1e6:.2f}MB")
+
+
+for region, source in (("japan", "gsi"), ("world", "overture")):
+    c = pd.read_csv(src / f"{region}_{source}_cells.csv", low_memory=False)
+    c = c[c.enough].copy()
+    c["lat"], c["lon"] = c.lat.round(3), c.lon.round(3)
+    k = c[KEEP].copy()
+    k[["lat", "lon"]] = k[["lat", "lon"]].astype(str)
+    write(k, source, f"{region}_cells.csv")
+    write(pd.read_csv(src / f"{region}_{source}_group.csv"), source, f"{region}_group.csv")
+    c["place"] = np.where(c.country == "JPN", "日本", "ほか")
+    write(table(c, ["lat_band", "place"]), source, f"{region}_latitude.csv")
+    if region == "world":
+        write(table(c, ["country", "country_ja"]).sort_values("cells", ascending=False), source, "world_countries.csv")
+    for t in ("confirm", "capitals", "bases", "bases_each", "foreign"):
+        f = src / f"{region}_{source}_{t}.csv"
+        if f.exists():
+            write(pd.read_csv(f), "overture" if t.startswith("bases") else source, f"{region}_{t}.csv")
+    f = src / f"{region}_{source}_north.csv"
+    if f.exists():
+        n = pd.read_csv(f)
+        n["place"] = np.where(n.country == "JPN", "日本", np.where(n.cell_y >= 0, "海外の北半球", "海外の南半球"))
+        q = lambda p: lambda s: s.quantile(p)
+        write(n.groupby(["place", "n"]).agg(cells=("south", "size"), short=("south", lambda s: s.isna().sum()), south_median=("south", "median"), south_q25=("south", q(.25)), south_q75=("south", q(.75)),
+                                            south_over90=("south", lambda s: (s >= .9).sum()), sunny_median=("sunny", "median"), sunny_over90=("sunny", lambda s: (s >= .9).sum())).reset_index(), source, f"{region}_north.csv")

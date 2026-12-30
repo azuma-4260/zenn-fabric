@@ -1,0 +1,205 @@
+"""fabric/results の集計表から、記事の図を fabric/figures に作る。
+uv run --with numpy --with pandas --with matplotlib python fabric/tools/figures.py [図の名前...]
+"""
+import json
+import sys
+import urllib.request
+from pathlib import Path
+
+import matplotlib as mpl
+import matplotlib.font_manager
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib.collections import LineCollection
+from matplotlib.colors import LinearSegmentedColormap, Normalize
+
+ROOT = Path(__file__).parents[1]
+R, OUT = ROOT / "results", ROOT / "figures"
+OUT.mkdir(exist_ok=True)
+INK, SUB, GRID, GRAY = "#191919", "#666666", "#e4e4e4", "#b9b9b9"
+BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
+DIV = LinearSegmentedColormap.from_list("div", ["#0e3d7e", "#257de0", "#84b9f3", "#e6e6e6", "#f5a3a0", "#dc3c3d", "#8e1b1f"])
+mpl.rcParams.update({"font.family": next(([f] for f in ("Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic") if f in mpl.font_manager.get_font_names()), ["sans-serif"]), "font.size": 11, "text.color": INK, "axes.labelcolor": SUB, "xtick.color": SUB, "ytick.color": SUB,
+                     "axes.edgecolor": GRID, "axes.spines.top": False, "axes.spines.right": False, "axes.unicode_minus": False, "savefig.dpi": 200, "figure.facecolor": "white"})
+GSI = "国土地理院 最適化ベクトルタイル(2026年11月26日版)を加工して作成"
+OSM = "© OpenStreetMap contributors, Overture Maps Foundation(2026-12-16.0、ODbL)を加工して作成"
+NE = "国の境目: Made with Natural Earth"
+
+
+def coast():
+    p = Path.home() / ".cache/minami/ne_110m.geojson"
+    if not p.exists():
+        p.parent.mkdir(parents=True, exist_ok=True)
+        urllib.request.urlretrieve("https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_coastline.geojson", p)
+    L = []
+    for f in json.load(open(p))["features"]:
+        g = f["geometry"]
+        L += [np.array(c) for c in (g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]])]
+    return LineCollection(L, colors="#a8a8a8", linewidths=0.4, zorder=1)
+
+
+def head(fig, title, sub, source, top=0.97):
+    fig.text(0.02, top, title, fontsize=15, weight="bold", va="top")
+    fig.text(0.02, top - 0.42 / fig.get_figheight(), sub, fontsize=10, color=SUB, va="top", linespacing=1.5)
+    fig.text(0.02, 0.012, source, fontsize=7.5, color=SUB, va="bottom", linespacing=1.5)
+
+
+def ratio_axis(ax, ticks, axis="x"):
+    a = ax.xaxis if axis == "x" else ax.yaxis
+    (ax.set_xscale if axis == "x" else ax.set_yscale)("log")
+    a.set_major_locator(mpl.ticker.FixedLocator(ticks))
+    a.set_major_formatter(lambda v, _: f"{v:g}倍")
+    a.set_minor_locator(mpl.ticker.NullLocator())
+    ax.grid(axis=axis, color=GRID, lw=0.7)
+    ax.set_axisbelow(True)
+
+
+def scale(fig, box, label):
+    norm = Normalize(-2, 2)
+    b = fig.colorbar(mpl.cm.ScalarMappable(norm, DIV), cax=fig.add_axes(box), orientation="horizontal", ticks=[-2, -1, 0, 1, 2])
+    b.ax.set_xticklabels(["北が4倍", "2倍", "同じ", "2倍", "南が4倍"], fontsize=8)
+    b.outline.set_visible(False)
+    b.ax.set_title(label, fontsize=8.5, color=SUB, loc="left")
+    return norm
+
+
+def cells(ax, d, col, norm, size):
+    o = d.sort_values(col, key=lambda v: np.log2(v).abs())
+    ax.scatter(o.cell_x / 20 + 0.025, o.cell_y / 20 + 0.025, c=np.log2(o[col]), cmap=DIV, norm=norm, s=size, marker="s", linewidths=0, zorder=2)
+
+
+def japan():
+    d = pd.read_csv(R / "gsi/japan_cells.csv")
+    g = pd.read_csv(R / "gsi/japan_group.csv").query("cells_used == '400棟以上'").set_index("name")
+    fig = plt.figure(figsize=(8, 8.4))
+    head(fig, f"日本の家は、南に開いた形が北の{g.ratio['ns_all']:.2f}倍ある",
+         f"約5km四方の区画ごとの南北比。南か北に開いた建物が400棟以上ある{len(d):,}区画\nそのうち{(d.ns_all > 1).mean():.0%}で、南が北より多い", f"{GSI}\n海岸線: Made with Natural Earth")
+    norm = scale(fig, [0.56, 0.14, 0.38, 0.018], "南に開いた家 ÷ 北に開いた家")
+    ax = fig.add_axes([0.02, 0.06, 0.96, 0.79])
+    ax.add_collection(coast())
+    cells(ax, d, "ns_all", norm, 3.2)
+    ax.set(xlim=(128.3, 146.2), ylim=(30.1, 45.7), aspect=1 / np.cos(np.radians(37)))
+    ax.axis("off")
+    o = fig.add_axes([0.06, 0.6, 0.24, 0.19])
+    o.add_collection(coast())
+    cells(o, d, "ns_all", norm, 5)
+    o.set(xlim=(127.5, 128.4), ylim=(26.0, 26.95), aspect=1.12, xticks=[], yticks=[])
+    o.set_title("沖縄本島", fontsize=9, color=SUB, loc="left")
+    for s in o.spines.values():
+        s.set(visible=True, color=GRID)
+    return fig
+
+
+def road():
+    d = pd.read_csv(R / "gsi/japan_confirm.csv").query("part == '下見に使っていない'").set_index("name")
+    fig = plt.figure(figsize=(8, 4.6))
+    head(fig, "道が北にあっても、南に開いた家のほうが多い",
+         f"最寄りの道の方角ごとの南北比。下見に使っていない{int(d.cells['ns_all']):,}区画の合計\n( )は棟数。線は95%区間(点より短いものは見えない)", GSI)
+    ax = fig.add_axes([0.2, 0.17, 0.74, 0.58])
+    for y, (k, n) in enumerate((("ns_n", "道が北"), ("ns_e", "道が東"), ("ns_w", "道が西"), ("ns_s", "道が南"))):
+        ax.plot([1, d.ratio[k]], [y, y], color=BLUE, lw=2, alpha=0.35)
+        ax.plot([d.lo[k], d.hi[k]], [y, y], color=BLUE, lw=4, solid_capstyle="round")
+        ax.plot(d.ratio[k], y, "o", color=BLUE, ms=10, mec="white", mew=2)
+        ax.text(d.ratio[k] * 1.04, y, f"{d.ratio[k]:.2f}倍({d.n[k] / 1e4:,.0f}万棟)", va="center", fontsize=10)
+        ax.text(0.93, y, n, ha="right", va="center", fontsize=11)
+    ax.axvline(1, color=SUB, lw=1)
+    ratio_axis(ax, [1, 1.5, 2, 2.5, 3])
+    ax.set(xlim=(0.95, 3.5), ylim=(3.6, -0.6), yticks=[], xlabel="南に開いた家 ÷ 北に開いた家")
+    ax.spines["left"].set_visible(False)
+    return fig
+
+
+def world():
+    d = pd.read_csv(R / "overture/world_cells.csv")
+    d = d[d.ns_side.notna()]
+    fig = plt.figure(figsize=(11, 6.3))
+    head(fig, "南に開く家が多いのは、日本だけではない。南半球では北に開く",
+         f"最寄りの道が東か西にある家だけで数えた南北比。{len(d):,}区画。白い所は、OpenStreetMap に建物が十分に描かれていない", f"{OSM}\n海岸線: Made with Natural Earth", 0.975)
+    norm = scale(fig, [0.05, 0.3, 0.2, 0.018], "南に開いた家 ÷ 北に開いた家")
+    ax = fig.add_axes([0, 0.06, 1, 0.8])
+    ax.add_collection(coast())
+    cells(ax, d, "ns_side", norm, 1.1)
+    ax.set(xlim=(-170, 180), ylim=(-56, 72), aspect=1.2)
+    ax.axis("off")
+    return fig
+
+
+LABELS = {"日本": (8, -13), "大韓民国": (8, 4), "ドイツ": (-8, 8), "イギリス": (8, -4), "ハンガリー": (8, 4), "フランス": (8, -4), "アメリカ合衆国": (4, 13), "オーストラリア": (26, -16), "ニュージーランド": (8, -4), "デンマーク": (8, 4),
+          "インドネシア": (8, -4), "オランダ": (8, -12), "スウェーデン": (8, 2), "ベルギー": (8, 2), "インド": (8, -10)}
+
+
+def countries():
+    d = pd.read_csv(R / "overture/world_countries.csv").query("cells >= 20").copy()
+    d["pull"] = np.sqrt(d.street_ns * d.street_ew)
+    fig = plt.figure(figsize=(9, 7.6))
+    head(fig, "日本の家は太陽にも道にも開く。イギリスやドイツの家は道の反対側に開く",
+         f"国ごとの2つの力。20区画以上ある{len(d)}の国と地域。点の大きさは区画の数\n道の力は、南北に開いた家と東西に開いた家から出した値の平均(幾何平均)", OSM)
+    ax = fig.add_axes([0.1, 0.12, 0.87, 0.71])
+    s = 14 + 3.2 * np.sqrt(d.cells)
+    jp = d.country == "JPN"
+    ax.scatter(d.pull[~jp], d.sun[~jp], s=s[~jp], color=GRAY, edgecolor="white", lw=1)
+    ax.scatter(d.pull[jp], d.sun[jp], s=s[jp], color=ORANGE, edgecolor="white", lw=1.5, zorder=3)
+    for r in d.itertuples():
+        if r.country_ja in LABELS:
+            x, y = LABELS[r.country_ja]
+            ax.annotate({"大韓民国": "韓国", "アメリカ合衆国": "アメリカ"}.get(r.country_ja, r.country_ja), (r.pull, r.sun), (x, y), textcoords="offset points", fontsize=10,
+                        weight="bold" if r.country == "JPN" else "normal", ha="left" if x > 0 else "right")
+    ax.axhline(1, color=SUB, lw=1)
+    ax.axvline(1, color=SUB, lw=1)
+    ratio_axis(ax, [0.4, 0.5, 0.7, 1, 1.4, 2])
+    ratio_axis(ax, [0.7, 1, 1.4, 2], "y")
+    ax.set(xlabel="← 道の反対側に開く      道の力      道の側に開く →", ylabel="← 北に開く      太陽の力      南に開く →")
+    return fig
+
+
+def bases():
+    d = pd.read_csv(R / "overture/japan_bases.csv")
+    fig = plt.figure(figsize=(8.4, 4.8))
+    head(fig, "米軍基地の中も、自衛隊の施設の中も、南への偏りが見えない",
+         "施設の中と、輪郭から1.5km以内の南北比。40〜300㎡の建物、道の条件はそろえていない\n( )は南か北に開いた棟数。線は95%区間", f"建物: {GSI}\n施設の輪郭: © OpenStreetMap contributors, Overture Maps Foundation(ODbL)")
+    ax = fig.add_axes([0.26, 0.2, 0.68, 0.53])
+    q = d[(d["size"] == "40-300") & (d.roads == "all")].set_index(["kind", "place"])
+    for y, (k, p, n) in zip((0, 1, 2.6, 3.6), (("us", "in", "米軍基地の中"), ("us", "out", "その周り"), ("sdf", "in", "自衛隊の施設の中"), ("sdf", "out", "その周り"))):
+        r, c = q.loc[(k, p)], ORANGE if p == "in" else BLUE
+        ax.plot([r.lo, r.hi], [y, y], color=c, lw=3, solid_capstyle="round")
+        ax.plot(r.ratio, y, "o", color=c, ms=10, mec="white", mew=2)
+        ax.text(r.hi * 1.03, y, f"{r.ratio:.2f}倍({int(r.south + r.north):,}棟)", va="center", fontsize=10)
+        ax.text(0.76, y, n, ha="right", va="center", fontsize=11)
+    ax.axvline(1, color=SUB, lw=1)
+    ratio_axis(ax, [0.8, 1, 1.25, 1.5, 2])
+    ax.set(xlim=(0.78, 2.5), ylim=(4.2, -0.6), yticks=[], xlabel="南に開いた家 ÷ 北に開いた家")
+    ax.spines["left"].set_visible(False)
+    return fig
+
+
+def north():
+    a = pd.read_csv(R / "gsi/japan_north.csv").assign(who="日本(国土地理院)")
+    w = pd.read_csv(R / "overture/world_north.csv")
+    w = w.assign(who=w.place.map({"日本": "日本(OpenStreetMap)"}).fillna(w.place))
+    d = pd.concat([a, w])
+    fig = plt.figure(figsize=(8, 5.2))
+    head(fig, "日本では、家の形だけで北が分かる",
+         "無作為に選んだ家の開いた方角を平均し、「こちらが南」と答えたときの正答率。区画の中央値\n45度以内を当たりとし、棟数が足りる区画だけで計算した", f"日本(国土地理院): {GSI}\nほか: {OSM}")
+    ax = fig.add_axes([0.09, 0.19, 0.62, 0.57])
+    for (who, c, ls) in (("日本(国土地理院)", ORANGE, "-"), ("日本(OpenStreetMap)", ORANGE, ":"), ("海外の北半球", BLUE, "-"), ("海外の南半球", AQUA, "-")):
+        q = d[d.who == who].sort_values("n")
+        ax.plot(q.n, q.south_median * 100, ls, color=c, lw=2, marker="o", ms=8, mec="white", mew=1.5)
+        ax.text(1120, q.south_median.iloc[-1] * 100 - (4 if ls == ":" else 0), who, va="center", fontsize=10)
+    ax.axhline(25, color=SUB, lw=1)
+    ax.text(10, 26.5, "でたらめに答えたとき 25%", fontsize=9, color=SUB)
+    ax.set_xscale("log")
+    ax.set(xticks=[10, 100, 300, 1000], ylim=(0, 104), xlabel="見た家の数")
+    ax.xaxis.set_major_formatter(lambda v, _: f"{v:,.0f}軒")
+    ax.xaxis.set_minor_locator(mpl.ticker.NullLocator())
+    ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0f}%")
+    ax.grid(axis="y", color=GRID, lw=0.7)
+    return fig
+
+
+ALL = {"1_japan": japan, "2_road": road, "3_world": world, "4_countries": countries, "5_bases": bases, "6_north": north}
+for k in sys.argv[1:] or ALL:
+    f = ALL[k]()
+    f.savefig(OUT / f"{k}.png")
+    plt.close(f)
+    print(k)

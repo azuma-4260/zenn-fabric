@@ -105,7 +105,7 @@ def pick(d, roads):
 rows, each = [], []
 for kind in ("us", "sdf"):
     for size, houses in (("40-300", [True]), ("40-1000", [True, False])):
-        for roads, rd in (("all", "ENWSX"), ("side", "EW")):
+        for roads, rd in (("all", "ENWSX"), ("side", "EW"), ("none", "X")):
             for pl in ("in", "out"):
                 d = r[(r.kind == kind) & (r.place == pl) & r.house.isin(houses)]
                 t = pick(d, rd)

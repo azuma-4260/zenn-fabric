@@ -310,6 +310,216 @@
             }
           ]
         }
+      },
+      {
+        "name": "use_extra",
+        "type": "IfCondition",
+        "dependsOn": [
+          {
+            "activity": "use_overture",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "expression": {
+            "value": "@equals(pipeline().parameters.extra, 'yes')",
+            "type": "Expression"
+          },
+          "ifTrueActivities": [
+            {
+              "name": "confirm_japan",
+              "type": "TridentNotebook",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{confirm.Notebook}}",
+                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "parameters": {
+                  "region": {
+                    "value": "japan",
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": "",
+                    "type": "string"
+                  },
+                  "source": {
+                    "value": "gsi",
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
+            },
+            {
+              "name": "bases",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "confirm_japan",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{bases.Notebook}}",
+                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "parameters": {
+                  "release": {
+                    "value": {
+                      "value": "@pipeline().parameters.release",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "region": {
+                    "value": "japan",
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": "",
+                    "type": "string"
+                  },
+                  "source": {
+                    "value": "gsi",
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
+            },
+            {
+              "name": "foreign",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "bases",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{foreign.Notebook}}",
+                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "parameters": {
+                  "region": {
+                    "value": "japan",
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": "",
+                    "type": "string"
+                  },
+                  "source": {
+                    "value": "gsi",
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
+            },
+            {
+              "name": "north_japan",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "foreign",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{north.Notebook}}",
+                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "parameters": {
+                  "region": {
+                    "value": "japan",
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": "",
+                    "type": "string"
+                  },
+                  "source": {
+                    "value": "gsi",
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
+            },
+            {
+              "name": "north_world",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "north_japan",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{north.Notebook}}",
+                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "parameters": {
+                  "region": {
+                    "value": "world",
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": "",
+                    "type": "string"
+                  },
+                  "source": {
+                    "value": "overture",
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
+            }
+          ]
+        }
       }
     ],
     "parameters": {
@@ -328,6 +538,10 @@
       "maps": {
         "type": "string",
         "defaultValue": "gsi,overture"
+      },
+      "extra": {
+        "type": "string",
+        "defaultValue": "no"
       },
       "min_ns": {
         "type": "string",

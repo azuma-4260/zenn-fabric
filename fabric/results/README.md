@@ -1,0 +1,23 @@
+# 集計表
+
+[summarize.py](../tools/summarize.py) が作る。何を数えたかは [method.md](../../idea/plan/method.md) にある。どの表も、南か北に開いた建物が400棟以上ある区画だけを使う。
+
+| フォルダ | 元の地図 | 使うときの条件 |
+|---|---|---|
+| `gsi/` | 国土地理院 最適化ベクトルタイル(ETag `8f362ed1d08130b73c6936bc72d0fc76-2015`)を加工して作成。`japan_foreign.csv` は「令和2年国勢調査 地域メッシュ統計」(総務省統計局)も加工して作成 | 出典:国土地理院ウェブサイト(https://github.com/gsi-cyberjapan/optimal_bvmap)、政府統計の総合窓口(e-Stat)(https://www.e-stat.go.jp/) |
+| `overture/` | Overture Maps `2026-12-16.0` のうち、元が OpenStreetMap の建物と道路、施設の輪郭 | © OpenStreetMap contributors, Overture Maps Foundation。[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で公開する。`japan_bases*.csv` の建物は国土地理院 |
+
+国の境目は Natural Earth(日本の立場の版、v5.1.2)。
+
+| 列 | 意味 |
+|---|---|
+| `ns_all` / `ns_side` | 南北比。全部の家 / 道が東か西にある家だけ |
+| `ew_all` / `ew_side` | 東西比。全部の家 / 道が北か南にある家だけ |
+| `sun` | 太陽の力 = √(道が北の家の南北比 × 道が南の家の南北比) |
+| `street` | 道の力 = √(道が南の家の南北比 ÷ 道が北の家の南北比) |
+| `street_ns` / `street_ew` | 道の力を、南北に開いた家 / 東西に開いた家だけで出したもの |
+| `to_road` / `from_road` | 道の側 / 道の反対側に開いた家の割合 |
+| `_lo` `_hi` | 95%区間 |
+| `_n` | 比に使った棟数 |
+| `_median` | 区画ごとの値の中央値 |
+| `notched` | 欠けのある建物 ÷ 40〜300㎡の建物 |

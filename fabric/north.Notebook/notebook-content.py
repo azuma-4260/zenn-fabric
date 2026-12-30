@@ -51,7 +51,7 @@ here = f"region = '{region}' AND source = '{source}'"
 b = spark.table("building").where(here).where(F.col("area") <= HOUSE).select("version", "cell_y", "cell_x", "heading")
 version = b.select("version").first()[0]
 k = ["cell_y", "cell_x"]
-o = b.groupBy(k).applyInPandas(north_guess, "cell_y int, cell_x int, houses long, n int, south double, sunny double")
+o = b.groupBy(k).applyInPandas(lambda d: north_guess(d), "cell_y int, cell_x int, houses long, n int, south double, sunny double")
 save(o, "north", source, version)
 c = spark.table("cell_stats").where(here).where("enough").select(*k, "country", "country_ja", "lat_band")
 r = spark.table("north").where(here).join(c, k).toPandas()
