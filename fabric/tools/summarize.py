@@ -49,7 +49,7 @@ def table(c, by):
 def write(d, *path):
     p = ROOT.joinpath("results", *path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    d.to_csv(p, index=False, float_format="%.4g")
+    d.to_csv(p, index=False, float_format="%.4g" if len(d) > 1000 else "%.7g")
     print(p.relative_to(ROOT), len(d), f"{p.stat().st_size / 1e6:.2f}MB")
 
 

@@ -71,3 +71,11 @@ Overture の版は最長60日で公開が終わる。`release` には公開中�
 uv run --with numpy --with pandas --with pyarrow --with scipy --with shapely --with pytest pytest fabric/tests
 ```
 手元で同じ範囲を測るときは [local_run.py](tools/local_run.py) を使う。
+
+## 記事の材料
+| 命令 | 作るもの |
+|---|---|
+| `fx.py get Files/export/名前.csv 手元/名前.csv` | Fabric が書き出した集計 |
+| `summarize.py 手元のフォルダ` | [results/](results/README.md) の軽い集計表 |
+| `figures.py` | `figures/` の図 |
+| `check_article.py` | [記事の下書き](../article/draft.md) の数字が集計表と合っているかの確認 |

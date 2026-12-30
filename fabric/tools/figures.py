@@ -69,6 +69,33 @@ def cells(ax, d, col, norm, size):
     ax.scatter(o.cell_x / 20 + 0.025, o.cell_y / 20 + 0.025, c=np.log2(o[col]), cmap=DIV, norm=norm, s=size, marker="s", linewidths=0, zorder=2)
 
 
+def method():
+    """どちらに開いた形かを決める手順。形は説明用の絵で、実在の家ではない"""
+    fig = plt.figure(figsize=(9, 4.3))
+    head(fig, "「どちらに開いた家か」は、輪郭の欠けで決める", "上が北。形は説明のための絵で、実在の家ではない", "")
+    shapes = (("L字の家 → 南に開いている", [(0, 0), (6, 0), (6, 2.6), (12, 2.6), (12, 10), (0, 10)]), ("コの字の家 → 南に開いている", [(0, 0), (4, 0), (4, 4), (8, 4), (8, 0), (12, 0), (12, 10), (0, 10)]), ("四角い家 → 数えない", [(0, 0), (12, 0), (12, 10), (0, 10)]))
+    for i, (name, p) in enumerate(shapes):
+        ax = fig.add_axes([0.03 + i * 0.325, 0.08, 0.29, 0.62])
+        q = np.array(p + p[:1], float)
+        k = q[:-1, 0] * q[1:, 1] - q[1:, 0] * q[:-1, 1]
+        c = ((q[:-1] + q[1:]) * k[:, None]).sum(0) / (3 * k.sum())
+        ax.fill(*q.T, color="#cce3fd", ec=BLUE, lw=2)
+        ax.plot([0, 12, 12, 0, 0], [0, 0, 10, 10, 0], "--", color=SUB, lw=1)
+        if i < 2:
+            m, v = np.array([6, 5]), np.array([6, 5]) - c
+            v = v / np.hypot(*v)
+            ax.annotate("", c + v * 7.2, c, arrowprops=dict(arrowstyle="-|>", color=ORANGE, lw=2.5, shrinkA=0, shrinkB=0))
+            ax.plot(*c, "o", color=BLUE, ms=8, mec="white", mew=1.5, zorder=5)
+            ax.plot(*m, "s", color=ORANGE, ms=7, mec="white", mew=1.5, zorder=5)
+            if i == 0:
+                ax.text(c[0] - 0.5, c[1] + 0.7, "建物の重心", fontsize=9, ha="right")
+                ax.text(m[0] + 0.7, m[1] - 0.2, "長方形の中心", fontsize=9, va="center")
+        ax.set_title(name, fontsize=11, loc="left")
+        ax.set(xlim=(-0.6, 12.6), ylim=(-3.4, 10.6), aspect=1)
+        ax.axis("off")
+    return fig
+
+
 def japan():
     d = pd.read_csv(R / "gsi/japan_cells.csv")
     g = pd.read_csv(R / "gsi/japan_group.csv").query("cells_used == '400棟以上'").set_index("name")
@@ -174,20 +201,17 @@ def bases():
 
 
 def north():
-    a = pd.read_csv(R / "gsi/japan_north.csv").assign(who="日本(国土地理院)")
-    w = pd.read_csv(R / "overture/world_north.csv")
-    w = w.assign(who=w.place.map({"日本": "日本(OpenStreetMap)"}).fillna(w.place))
-    d = pd.concat([a, w])
+    d = pd.read_csv(R / "overture/world_north.csv")
     fig = plt.figure(figsize=(8, 5.2))
     head(fig, "日本では、家の形だけで北が分かる",
-         "無作為に選んだ家の開いた方角を平均し、「こちらが南」と答えたときの正答率。区画の中央値\n45度以内を当たりとし、棟数が足りる区画だけで計算した", f"日本(国土地理院): {GSI}\nほか: {OSM}")
+         "無作為に選んだ家の開いた方角を平均し、「こちらが南」と答えたときの正答率。区画の中央値\n45度以内を当たりとし、棟数が足りる区画だけで計算した。日本は国土地理院の地図でもほぼ同じ値になる", OSM)
     ax = fig.add_axes([0.09, 0.19, 0.62, 0.57])
-    for (who, c, ls) in (("日本(国土地理院)", ORANGE, "-"), ("日本(OpenStreetMap)", ORANGE, ":"), ("海外の北半球", BLUE, "-"), ("海外の南半球", AQUA, "-")):
-        q = d[d.who == who].sort_values("n")
-        ax.plot(q.n, q.south_median * 100, ls, color=c, lw=2, marker="o", ms=8, mec="white", mew=1.5)
-        ax.text(1120, q.south_median.iloc[-1] * 100 - (4 if ls == ":" else 0), who, va="center", fontsize=10)
+    for who, c in (("日本", ORANGE), ("海外の北半球", BLUE), ("海外の南半球", AQUA)):
+        q = d[d.place == who].sort_values("n")
+        ax.plot(q.n, q.south_median * 100, color=c, lw=2, marker="o", ms=8, mec="white", mew=1.5)
+        ax.text(1120, q.south_median.iloc[-1] * 100, who, va="center", fontsize=10)
     ax.axhline(25, color=SUB, lw=1)
-    ax.text(10, 26.5, "でたらめに答えたとき 25%", fontsize=9, color=SUB)
+    ax.text(1300, 24.6, "でたらめに答えたとき 25%", va="center", fontsize=9, color=SUB)
     ax.set_xscale("log")
     ax.set(xticks=[10, 100, 300, 1000], ylim=(0, 104), xlabel="見た家の数")
     ax.xaxis.set_major_formatter(lambda v, _: f"{v:,.0f}軒")
@@ -197,7 +221,7 @@ def north():
     return fig
 
 
-ALL = {"1_japan": japan, "2_road": road, "3_world": world, "4_countries": countries, "5_bases": bases, "6_north": north}
+ALL = {"0_method": method, "1_japan": japan, "2_road": road, "3_world": world, "4_countries": countries, "5_bases": bases, "6_north": north}
 for k in sys.argv[1:] or ALL:
     f = ALL[k]()
     f.savefig(OUT / f"{k}.png")
