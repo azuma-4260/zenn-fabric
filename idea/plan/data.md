@@ -1,0 +1,43 @@
+# 使うデータの版、利用条件、出典の書き方
+
+規約の原文は2026年12月30日に各サイトで読み直した(issue #3)。応募条件の原文は [criteria.md](criteria.md)、データの量や速さは [check/result.md](check/result.md)。
+
+## 1. 一覧
+| データ | 使い道 | 版と取得元 | 規約 | 応募条件 |
+|---|---|---|---|---|
+| Overture Maps の建物 | 日本と世界の比較 | `2026-12-16.0`、`theme=buildings/type=building`。Azure の公開の置き場 `overturemapswestus2` | [ODbL](https://docs.overturemaps.org/attribution/) | 使える |
+| Overture Maps の道路 | 最寄りの道の方角 | 同じ版、`theme=transportation/type=segment` | [ODbL](https://docs.overturemaps.org/attribution/) | 使える |
+| 国土地理院 最適化ベクトルタイル | 日本の中の測定 | [`optimal_bvmap-v1.pmtiles`](https://github.com/gsi-cyberjapan/optimal_bvmap)。16,900,460,966バイト、最終更新 2026年11月26日、ETag `8f362ed1d08130b73c6936bc72d0fc76-2015` | [国土地理院コンテンツ利用規約(PDL1.0)](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html) | 使える(公式ページの「地理院タイル」) |
+| OpenStreetMap の施設の輪郭 | 米軍基地と自衛隊の施設の中と外を分ける | まだ取得していない。取った日時を issue #11 で記録する | [ODbL](https://www.openstreetmap.org/copyright) | 使える |
+| 2020年国勢調査 500mメッシュ | 外国人の多い地域を決める | e-Stat 統計地理情報システム、統計表 `T001101` | [e-Stat 利用規約](https://www.e-stat.go.jp/terms-of-use) | 使える |
+| Natural Earth の国の境目 | 区画がどの国かを決める | まだ取得していない。版を取得時に記録する | [パブリックドメイン](https://www.naturalearthdata.com/about/terms-of-use/) | 使える |
+
+- どのデータも、非商用に限るもの、商用利用に事前の相談・許可・通知が要るもの、スクレイピングで集めたもの、個人情報には当たらない。
+- **Overture の公開期間は最長60日**([公式の説明](https://docs.overturemaps.org/release-calendar/))。使う版は、おおむね2027年2月中旬に公開の置き場から消える。次の版は2027年1月20日の予定で、応募の締切より後になる。記事には「版の番号を新しいものに替えて動かす」と書き、この版の集計表は自分で公開する。
+- 国土地理院のファイルは同じ名前のまま更新される。ETag が変わったら別の版として扱う。
+
+## 2. 記事と図に書く出典
+記事の末尾に全部を書き、地図の図には、その図で使ったものを図の中か説明に書く。
+
+| データ | 書き方 |
+|---|---|
+| Overture / OpenStreetMap | `© OpenStreetMap contributors, Overture Maps Foundation`。ODbL で提供されていると分かるように、https://www.openstreetmap.org/copyright へのリンクを付ける |
+| 国土地理院 | `出典:国土地理院ウェブサイト(https://github.com/gsi-cyberjapan/optimal_bvmap)`、加えて `国土地理院 最適化ベクトルタイルを加工して作成` |
+| 国勢調査 | `出典:「令和2年国勢調査 地域メッシュ統計」(総務省統計局)、政府統計の総合窓口(e-Stat)(https://www.e-stat.go.jp/)`、加えて `「令和2年国勢調査 地域メッシュ統計」(総務省統計局)を加工して作成` |
+| Natural Earth | 義務は無いが `Made with Natural Earth` と書く |
+
+国土地理院と国勢調査は、加工したことを書き、国が作ったように見せないことが条件になっている。
+
+## 3. 公開してよいもの
+| 公開するもの | 条件 | 判断 |
+|---|---|---|
+| ノートブック、パイプラインの定義 | 自分で書いたもの | 公開する |
+| 記事の図 | 出典を付ける | 公開する |
+| 区画ごとの集計表(Overture 由来) | OpenStreetMap を加工したデータの配布に当たりうるので、ODbL で公開すると明記し、ライセンスへリンクする | 公開する |
+| 区画ごとの集計表(国土地理院 由来) | 出典と加工したことを書く | 公開する。Overture 由来の表とは別のファイルにする |
+| 外国人の多い地域、基地と施設の集計表 | 上の条件に加え、国勢調査の出典を書く。施設の輪郭を使った表は ODbL にする | 集計した数字だけを公開する |
+| 「1棟1行」の表 | 量が大きく、記事には要らない | 公開しない。作る手順を公開する |
+
+## 4. 確認できていないこと
+- 国土地理院の規約には「第三者が権利を持つものは利用者が確かめる」とある。建築物と道路の中に該当するものがあるという表示は見つかっていないが、無いとも書かれていない。
+- 区画ごとの集計表が ODbL の「派生データベース」と「作成された著作物」のどちらに当たるかは、解釈が分かれうる。厳しいほうに合わせて ODbL で公開する。
