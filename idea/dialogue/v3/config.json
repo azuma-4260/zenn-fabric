@@ -1,0 +1,10 @@
+{
+ "型": "idea",
+ "A": "agy:gemini-4-neon-high",
+ "B": "claude:claude-opus-5-6",
+ "往復": 2,
+ "案の数": 5,
+ "性格A": "",
+ "性格B": "",
+ "問いと型": "72da15a122c3"
+}
