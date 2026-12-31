@@ -49,21 +49,34 @@ release = "2026-12-16.0"
 BAND = 10_000.0  # 比べる帯の幅(m)
 PLACE = 4        # 1度を4に割る = 0.25度のまとまり。この中どうしで両側を比べる
 MIN_PLACES = 5   # まとまりがこれより少ない組は区間を出さない。選び直しの区間が狭く出すぎる
-LINES = "line int, ax double, ay double, bx double, by double, px double, py double, nx double, ny double"
+SEGMENT = ["line", "ax", "ay", "bx", "by", "px", "py", "nx", "ny", "pair"]  # px, py は1つ前、nx, ny は1つ後の線分の向き。pair は国の組の番号
 
 
-def border_segments(line, parts):
-    """1本の国境(点の列の並び)を、線分の表にする。p と n は1つ前と1つ後の線分の向き。端では NaN、閉じた輪ではつながる"""
+def border_segments(lines, pairs):
+    """国境の線(線ごとの、点の列の並び)と、線ごとの国の組の番号から、線分の表を作る。
+    別々の線でも、同じ国の組の線の端が2つだけ出会う点では、つながっているとみなす。それ以外の端では、前後の向きを NaN にする"""
+    parts = [(i, v[np.concatenate([[True], (v[1:] != v[:-1]).any(1)])]) for i, line in enumerate(lines) for v in line if len(v)]
+    parts = [(i, v) for i, v in parts if len(v) > 1]
+    ends = {}
+    for k, (i, v) in enumerate(parts):
+        ends.setdefault((pairs[i], *v[0]), []).append((k, v[1] - v[0]))
+        ends.setdefault((pairs[i], *v[-1]), []).append((k, v[-2] - v[-1]))
     out = []
-    for v in parts:
-        v = v[np.concatenate([[True], (v[1:] != v[:-1]).any(1)])]
-        if len(v) < 2:
-            continue
+    for k, (i, v) in enumerate(parts):
         d = np.diff(v, axis=0)
-        gap = np.full((1, 2), np.nan)
-        ring = (v[0] == v[-1]).all()
-        out.append(np.hstack([np.full((len(d), 1), line), v[:-1], v[1:], np.vstack([d[-1:] if ring else gap, d[:-1]]), np.vstack([d[1:], d[:1] if ring else gap])]))
-    return np.concatenate(out) if out else np.zeros((0, 9))
+
+        def beyond(point, own):
+            """この端から、つながる相手の線へ出ていく向き"""
+            meet = ends[(pairs[i], *point)]
+            if len(meet) != 2:
+                return np.full(2, np.nan)
+            other = [away for m, away in meet if m != k]
+            return other[0] if other else own  # 1本の線が閉じた輪なら、自分の反対の端
+
+        before, after = -beyond(v[0], v[-2] - v[-1]), beyond(v[-1], v[1] - v[0])
+        n = len(d)
+        out.append(np.column_stack([np.full(n, i), v[:-1], v[1:], np.vstack([before, d[:-1]]), np.vstack([d[1:], after]), np.full(n, pairs[i])]))
+    return np.concatenate(out)
 
 
 def wkb_lines(b):
@@ -83,7 +96,7 @@ def wkb_lines(b):
 
 def border_side(lon, lat, seg, far=2 * BAND):
     """一番近い国境の線の番号、距離(m)、線の向きに対して左側かどうか(1か0)。
-    far より遠い建物と、線の端が一番近くて側が決まらない建物は、左側かどうかを NaN にする"""
+    線の端が一番近い建物と、違う国の組の線が同じ距離にある建物は、側が決まらないので、左側かどうかを NaN にする。far より遠い建物の番号は -1"""
     lon, lat, seg = np.asarray(lon, float), np.asarray(lat, float), np.asarray(seg, float)
     line, dist, left = np.full(len(lon), -1), np.full(len(lon), np.nan), np.full(len(lon), np.nan)
     if len(lon) == 0 or len(seg) == 0:
@@ -109,15 +122,33 @@ def border_side(lon, lat, seg, far=2 * BAND):
         u = np.clip((r * v[c]).sum(1) / (v[c] ** 2).sum(1), 0, 1)
         d = np.hypot(*(r - u[:, None] * v[c]).T)
         j = np.lexsort((c, d, i))
-        j = j[np.concatenate([[True], i[j][1:] != i[j][:-1]])]
+        first = np.concatenate([[True], i[j][1:] != i[j][:-1]])
+        best = np.repeat(j[first], np.diff(np.append(np.flatnonzero(first), len(j))))
+        tie = (d[j] <= d[best] + 1e-6) & (seg[c[j], 9] != seg[c[best], 9])
+        tie = np.logical_or.reduceat(tie, np.flatnonzero(first))
+        j = j[first]
         i, c, u, d, side = i[j], c[j], u[j], d[j], cross(v[c[j]], r[j])
         # 一番近い所が折れ目なら、線分1本の左右では決まらない。左に折れる角の外側は右、右に折れる角の外側は左
         turn = np.where(u == 1, cross(v[c], after[c]), np.where(u == 0, cross(before[c], v[c]), 0.0))
         side = np.where(turn == 0, side, -turn)
         ok = d <= far
         line[i[ok]], dist[i[ok]] = seg[c[ok], 0].astype(int), d[ok]
-        left[i[ok]] = np.where(np.isnan(turn), np.nan, side > 0)[ok]
+        left[i[ok]] = np.where(np.isnan(turn) | tie, np.nan, side > 0)[ok]
     return line, dist, left
+
+
+def segments_near(S, places):
+    """線分を、両側の帯(20km)に届く 0.25度のまとまりすべてに配る。places にあるまとまりだけを残し、{まとまり: 線分の行番号} を返す"""
+    lat = np.abs(S[:, [2, 4]]).max(1)
+    pad = np.column_stack([2 * BAND / (KX * np.cos(np.radians(np.minimum(lat + 1, 89)))), np.full(len(S), 2 * BAND / KY)])
+    lo = np.floor((np.minimum(S[:, 1:3], S[:, 3:5]) - pad) * PLACE).astype(int)
+    hi = np.floor((np.maximum(S[:, 1:3], S[:, 3:5]) + pad) * PLACE).astype(int)
+    w, h = (hi - lo + 1).T
+    n = w * h
+    i = np.repeat(np.arange(len(S)), n)
+    j = np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n)
+    T = pd.DataFrame({"place_y": lo[i, 1] + j // w[i], "place_x": lo[i, 0] + j % w[i], "i": i}).merge(places, on=["place_y", "place_x"])
+    return {k: v.to_numpy() for k, v in T.groupby(["place_y", "place_x"]).i}
 
 
 PULL = [("S_S", "N_S"), ("N_N", "S_N"), ("E_E", "W_E"), ("W_W", "E_W")]  # 道の側と反対側。道が南、北、東、西の順
@@ -167,7 +198,7 @@ def border_pairs(t):
 
 def spread(r, times=2000, seed=1):
     """組ごとの差の大きさをまとめる。1倍からの離れ方の中央値と、その95%区間(組を選び直す)、
-    95%区間が1倍を外れた組の数、偶然のばらつきの分を引いた離れ方(標準偏差)"""
+    95%区間が1倍を外れた組の数、偶然のばらつきの分を引いた離れ方(1倍からのずれの、対数での二乗平均の平方根)"""
     x = np.abs(np.log(r["diff"].to_numpy()))
     if len(x) == 0:
         return {"pairs": 0}
@@ -184,6 +215,10 @@ def summary(P):
     border, inside, places = P.kind == "border", P.kind == "inside", P.places >= MIN_PLACES
     similar = np.maximum(P.notched_a, P.notched_b) <= 2 * np.minimum(P.notched_a, P.notched_b)
     use = {"border": border, "border_similar": border & similar, "border20": P.kind == "border20", "inside": inside, "border_places": border & places, "inside_places": inside & places}
+    # 本物の国境と、両国の偽の国境が3つともそろう組。比べる国をそろえるため
+    key = [P.a, P.b, P.measure]
+    matched = (border.groupby(key).transform("sum") == 1) & (inside.groupby(key).transform("sum") == 2)
+    use |= {"border_matched": border & matched, "inside_matched": inside & matched}
     rows = []
     for m in SPLIT:
         for kind, k in use.items():
@@ -214,29 +249,19 @@ name = spark.read.parquet(*overture_files(release, "divisions", "division")).whe
     .select("id", "country", "subtype", F.coalesce(F.col("names.common")["ja"], F.col("names.primary")).alias("name")).toPandas().set_index("id")
 assert len(name) == len(ids), "国境の線にある国の番号が、国の一覧に無い"
 D["left"], D["right"] = (D.division_ids.str[i].map(name.country) for i in (0, 1))
-S = pd.DataFrame(np.concatenate([border_segments(i, wkb_lines(g)) for i, g in enumerate(D.geometry)]), columns=[c.split()[0] for c in LINES.split(", ")]).astype({"line": "int32"})
+S = border_segments([wkb_lines(g) for g in D.geometry], pd.factorize(D.division_ids.map(lambda v: tuple(sorted(v))))[0])
 print("国境の線", len(D), "争いあり", int(D.is_disputed.sum()), "線分", len(S))
 
-# 線分を、20km以内に届く 0.25度のまとまりすべてに配る。建物のあるまとまりだけを残す
 b = spark.table("building").where(here).where(F.col("area") <= HOUSE)
 version = b.select("version").first()[0]
 assert version == release, f"建物は {version}、国境は {release}"
 for k, v in (("place_y", "lat"), ("place_x", "lon")):
     b = b.withColumn(k, F.floor(F.col(v) * PLACE).cast("int"))
 places = b.select("place_y", "place_x").distinct().toPandas()
-pad_y = 2 * BAND / KY
-pad_x = 2 * BAND / (KX * np.cos(np.radians(np.minimum(np.maximum(S.ay.abs(), S.by.abs()) + 1, 89))))
-y0, y1 = (np.floor((f(S.ay, S.by) + d) * PLACE).astype(int) for f, d in ((np.minimum, -pad_y), (np.maximum, pad_y)))
-x0, x1 = (np.floor((f(S.ax, S.bx) + d) * PLACE).astype(int) for f, d in ((np.minimum, -pad_x), (np.maximum, pad_x)))
-n = ((y1 - y0 + 1) * (x1 - x0 + 1)).to_numpy()
-i = np.repeat(np.arange(len(S)), n)
-j = np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n)
-wide = (x1 - x0 + 1).to_numpy()[i]
-T = pd.DataFrame({"place_y": y0.to_numpy()[i] + j // wide, "place_x": x0.to_numpy()[i] + j % wide, "i": i}).merge(places, on=["place_y", "place_x"])
-near = {k: v.to_numpy() for k, v in T.groupby(["place_y", "place_x"]).i}
-print("国境の近くのまとまり", len(near), "配った線分", len(T))
+near = segments_near(S, places)
+print("国境の近くのまとまり", len(near), "配った線分", sum(map(len, near.values())))
 cells = spark.createDataFrame([(int(y), int(x)) for y, x in near], "place_y int, place_x int")
-share = spark.sparkContext.broadcast((near, S.to_numpy(float)))
+share = spark.sparkContext.broadcast((near, S))
 KEY = ["place_y", "place_x", "cell_y", "cell_x", "line", "is_left", "band", "open_dir", "road_dir"]
 
 
@@ -251,7 +276,7 @@ r = b.join(F.broadcast(cells), ["place_y", "place_x"]).select("place_y", "place_
     .groupBy("place_y", "place_x").applyInPandas(work, "place_y int, place_x int, cell_y int, cell_x int, line int, is_left int, band int, open_dir string, road_dir string, n long").toPandas()
 close = r[r.band >= 0]
 disputed = close.line.map(D.is_disputed).astype(bool)
-counts = {"near": int(close.n.sum()), "disputed": int(close[disputed].n.sum()), "line_end": int(close[~disputed & (close.is_left < 0)].n.sum())}
+counts = {"near": int(close.n.sum()), "disputed": int(close[disputed].n.sum()), "undecided": int(close[~disputed & (close.is_left < 0)].n.sum())}
 print("国境から20km以内の建物", counts)
 
 # METADATA ********************
@@ -302,6 +327,7 @@ P.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_borders.csv", index
 G.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_borders_summary.csv", index=False)
 t.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_borders_counts.csv", index=False)
 print(G.to_string())
+pd.DataFrame([{"lines": len(D), "disputed_lines": int(D.is_disputed.sum()), "segments": len(S)} | counts]).to_csv(f"/lakehouse/default/Files/export/{region}_{source}_borders_run.csv", index=False)
 log_run("borders", version, lines=len(D), pairs=int(((P.kind == "border") & (P.measure == "ns")).sum()), **counts)
 
 # METADATA ********************

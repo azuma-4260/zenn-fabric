@@ -28,28 +28,71 @@ def test_side_and_distance_match_shapely(seed):
     r = np.random.default_rng(seed)
     ring = wiggle(r, 60, 0.08)
     lon, lat = 7 + r.uniform(-0.25, 0.25, 4000), 48 + r.uniform(-0.17, 0.17, 4000)
-    line, dist, left = lib["border_side"](lon, lat, lib["border_segments"](5, [ring]), far=6000.0)
+    line, dist, left = lib["border_side"](lon, lat, lib["border_segments"]([[ring]], [0]), far=6000.0)
     o = np.array([lon.mean(), lat.mean()])
     K = np.array([KX * math.cos(math.radians(o[1])), KY])
     P, G = shapely.points((np.column_stack([lon, lat]) - o) * K), shapely.Polygon((ring - o) * K)
     want = shapely.distance(P, G.exterior)
-    assert np.array_equal(line == 5, want <= 6000) and 500 < (line == 5).sum() < 4000
-    ok = line == 5
+    assert np.array_equal(line == 0, want <= 6000) and 500 < (line == 0).sum() < 4000
+    ok = line == 0
     assert np.allclose(dist[ok], want[ok], atol=1e-6)
     # 反時計回りの輪の左は、輪の内側
     assert np.array_equal(left[ok] == 1, shapely.contains(G, P)[ok]) and 200 < left[ok].sum() < ok.sum() - 200
 
 
 def test_end_of_line_has_no_side():
-    seg = lib["border_segments"](0, [np.array([(7.0, 48.0), (7.0, 48.01), (7.0, 48.02)])])
+    seg = lib["border_segments"]([[np.array([(7.0, 48.0), (7.0, 48.01), (7.0, 48.02)])]], [0])
     line, dist, left = lib["border_side"]([6.999, 7.001, 7.001, 7.001], [48.01, 48.01, 48.03, 47.99], seg)
     assert (line == 0).all() and left[0] == 1 and left[1] == 0 and np.isnan(left[2:]).all()
 
 
+@pytest.mark.parametrize("flip", [False, True])
+def test_split_border_is_joined(flip):
+    """1つの輪を3本の線に切り、1本の向きを逆にしても、輪の内と外を正しく分ける"""
+    r = np.random.default_rng(7)
+    ring = wiggle(r, 60, 0.08)
+    cut = [ring[:21], ring[20:41], ring[40:]]
+    if flip:
+        cut[1] = cut[1][::-1]
+    lon, lat = 7 + r.uniform(-0.2, 0.2, 4000), 48 + r.uniform(-0.13, 0.13, 4000)
+    line, _, left = lib["border_side"](lon, lat, lib["border_segments"]([[c] for c in cut], [3, 3, 3]))
+    inside = shapely.contains(shapely.Polygon(ring), shapely.points(lon, lat))
+    # 線を逆にすると、左右も逆になる。輪の頂点に近い所で距離の測り方がわずかに違うので、線から離れた点で比べる
+    want = inside ^ (flip & (line == 1))
+    far = shapely.distance(shapely.points(lon, lat), shapely.LineString(ring)) > 1e-4
+    assert not np.isnan(left).any() and np.array_equal(left[far] == 1, want[far])
+
+
+def test_shared_border_of_two_pairs_is_undecided():
+    """違う国の組が同じ線を持つ所では、線の並び順によらず側を決めない"""
+    a, b = np.array([(7.0, 48.0), (7.0, 48.1)]), np.array([(7.0, 48.0), (7.0, 48.1), (7.0, 48.3)])
+    for lines in ([[a], [b]], [[b], [a]]):
+        _, _, left = lib["border_side"]([7.01, 7.01], [48.05, 48.2], lib["border_segments"](lines, [0, 1]))
+        assert np.isnan(left[0]) and left[1] == 0
+    assert not np.isnan(lib["border_side"]([7.01], [48.05], lib["border_segments"]([[a], [a]], [0, 0]))[2]).any()
+
+
 def test_nearest_of_two_borders():
-    seg = np.concatenate([lib["border_segments"](i, [np.array([(x, 47.9), (x, 48.1)])]) for i, x in enumerate((7.0, 7.1))])
+    seg = lib["border_segments"]([[np.array([(x, 47.9), (x, 48.1)])] for x in (7.0, 7.1)], [0, 1])
     line, _, left = lib["border_side"]([6.99, 7.04, 7.06, 7.11], [48.0] * 4, seg)
     assert line.tolist() == [0, 0, 1, 1] and left.tolist() == [1, 0, 1, 0]
+
+
+def test_place_gets_every_border_it_needs():
+    """0.25度のまとまりに配られた線分だけで測っても、全部の線分で測ったのと同じ結果になる"""
+    r = np.random.default_rng(8)
+    seg = lib["border_segments"]([[np.cumsum(np.vstack([[6 + r.random(), 60 + r.random()], r.normal(0, 0.08, (12, 2))]), axis=0)] for _ in range(5)], range(5))
+    lon, lat = 6 + r.uniform(-0.5, 1.5, 3000), 60 + r.uniform(-0.5, 1.5, 3000)
+    k = pd.DataFrame({"place_y": np.floor(lat * 4).astype(int), "place_x": np.floor(lon * 4).astype(int)})
+    near = lib["segments_near"](seg, k.drop_duplicates())
+    found = 0
+    for key, d in k.groupby(["place_y", "place_x"]):
+        x, y = lon[d.index], lat[d.index]
+        want = lib["border_side"](x, y, seg)
+        got = lib["border_side"](x, y, seg[near[key]]) if key in near else (np.full(len(d), -1), np.full(len(d), np.nan), np.full(len(d), np.nan))
+        assert all(np.array_equal(g, w, equal_nan=True) for g, w in zip(got, want))
+        found += (want[0] >= 0).sum()
+    assert 500 < found < 2900
 
 
 def test_reads_both_kinds_of_lines():

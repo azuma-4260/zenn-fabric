@@ -137,14 +137,14 @@ uv run --with ms-fabric-cli --with pandas python fabric/tools/check_map.py
 
 ### 国境の両側を比べる
 
-全世界の集計が `Completed` になった後に動かす。`borders` は全世界の表を読むだけで、ほかの表は書き換えない。試用版の F4 では約2分かかった。
+全世界の集計が `Completed` になった後に動かす。`borders` は全世界の表を読み、実行の記録(`run_log`)に1行を足す。ほかの表は書き換えない。試用版の F4 では約2分かかった。
 
 ```sh
 uv run --with ms-fabric-cli python fabric/tools/fx.py deploy borders
 FX_WAIT=1500 uv run --with ms-fabric-cli python fabric/tools/fx.py run borders release=2026-12-16.0
 ```
 
-結果は `Files/export/` の `world_overture_borders.csv`(組ごと)、`world_overture_borders_summary.csv`(まとめ)、`world_overture_borders_counts.csv`(棟数)に出る。
+結果は `Files/export/` の `world_overture_borders.csv`(組ごと)、`world_overture_borders_summary.csv`(まとめ)、`world_overture_borders_counts.csv`(棟数)、`world_overture_borders_run.csv`(使った線と建物の数)に出る。
 
 
 ### 実行の続きを待つ
