@@ -835,14 +835,14 @@ def save(df, table, source, version):
     w.save(f"Tables/{table}")
 
 
-def stop_if_empty(rows, source):
-    """rows が空なら、ここでノートブックを終える。
-    国土地理院の地図は日本にしか無いので、海外の範囲では空になる。同じ名前の前の結果を消して正常に終わり、次の地図へ進ませる。
-    Overture は全世界にあるので、空なら範囲の間違いとみて失敗させる"""
-    if not rows.isEmpty():
+def stop_if_empty(source):
+    """取り込んだ建物が1棟も無ければ、ここでノートブックを終える。
+    国土地理院の地図は日本にしか無いので、海外の範囲では0棟になる。同じ名前の前の結果を消して正常に終わり、次の地図へ進ませる。
+    Overture は全世界にあるので、0棟なら範囲の間違いとみて失敗させる"""
+    if not spark.table("stg_building").where(f"region = '{region}' AND source = '{source}'").isEmpty():
         return
     if source != "gsi":
-        raise ValueError(f"この範囲に、向きを測れる建物が無い: {region} {bbox}")
+        raise ValueError(f"この範囲に建物が無い: {region} {bbox}")
     from delta.tables import DeltaTable
     for t in ("stg_building", "stg_road", "building", "cell_stats", "group_stats"):
         if DeltaTable.isDeltaTable(spark, f"Tables/{t}"):
@@ -851,7 +851,7 @@ def stop_if_empty(rows, source):
         p = f"/lakehouse/default/Files/export/{region}_{source}_{k}.csv"
         if os.path.exists(p):
             os.remove(p)
-    end = f"国土地理院の地図には、この範囲に向きを測れる建物が無いので省いた: {region} {bbox}"
+    end = f"国土地理院の地図には、この範囲の建物が無いので省いた: {region} {bbox}"
     print(end)
     notebookutils.notebook.exit(end)
 

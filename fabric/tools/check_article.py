@@ -34,7 +34,7 @@ kagawa_counts, kagawa_group = ({k: pd.read_csv(R / k / f"kagawa_{t}.csv") for k 
 w = pd.read_csv(R / "overture/world_countries.csv").set_index("country")
 w["pull"] = (w.street_ns * w.street_ew) ** 0.5
 big = w[w.cells >= 20]
-GSI_VERSION, OSM_VERSION = g.version.iloc[0], wg.version.iloc[0]
+(GSI_VERSION,), (OSM_VERSION,) = (pd.read_csv(R / f).version.unique() for f in ("gsi/japan_group.csv", "overture/world_group.csv"))
 JP, KR, HU, AU, NZ, MW, ZM, ZW = (big.loc[k] for k in ("JPN", "KOR", "HUN", "AUS", "NZL", "MWI", "ZMB", "ZWE"))
 
 bp = pd.read_csv(R / "overture/world_borders.csv", keep_default_na=False, na_values=[""]).query("measure == 'ns' and kind == 'border'")
