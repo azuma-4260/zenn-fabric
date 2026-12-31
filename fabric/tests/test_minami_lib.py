@@ -211,25 +211,29 @@ def test_mesh_code_matches_pilot():
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3, 8])
-def test_road_side_is_not_biased_by_the_notch(seed):
+@pytest.mark.parametrize("roads_run", ["東西", "南北"])
+def test_road_side_is_not_biased_by_the_notch(seed, roads_run):
     """欠けの向きと道が無関係な町では、道の力は1倍になる。
     建物の位置を頂点の平均にすると、欠けた側へ寄って見かけの力が出る(下見の失敗)。範囲は記事に書いた値"""
     r = np.random.default_rng(seed)
     k, rings = KX * math.cos(math.radians(35)), []
+    turn = (lambda q: q) if roads_run == "東西" else (lambda q: q[:, ::-1])
     for i in range(12000):
         w, h, a, b = r.uniform(8, 14), r.uniform(8, 14), r.uniform(2, 5), r.uniform(2, 5)
         p = np.array([(0, 0), (w, 0), (w, h - b), (w - a, h - b), (w - a, h), (0, h), (0, 0)]) - (w / 2, h / 2)
         t = r.uniform(0, 2 * math.pi)
         p = p @ np.array([[math.cos(t), math.sin(t)], [-math.sin(t), math.cos(t)]]) + (i % 100 * 40, i // 100 * 30 + r.uniform(-4, 4))
-        rings.append([(139 + x / k, 35 + y / KY) for x, y in p.tolist()])
+        rings.append([(139 + x / k, 35 + y / KY) for x, y in turn(p).tolist()])
         rings[-1][-1] = rings[-1][0]
     d = measure(rings)
-    roads = [shapely.to_wkb(shapely.LineString([(138.99, 35 + (y * 30 + 15) / KY), (139.06, 35 + (y * 30 + 15) / KY)])) for y in range(-1, 121)]
+    lines = (turn(np.array([(-900.0, y * 30 + 15), (5500.0, y * 30 + 15)])) for y in range(-1, 121))
+    roads = [shapely.to_wkb(shapely.LineString([(139 + x / k, 35 + y / KY) for x, y in line.tolist()])) for line in lines]
+    a, b = "SN" if roads_run == "東西" else "EW"
 
     def force(x, y):
         rd, od = lib["direction"](lib["road_angle"](x, y, *lib["wkb_coords"](roads, 2))[0]), lib["direction"](d.heading)
-        n = {a + b: ((od == a) & (rd == b)).sum() for a in "NS" for b in "NS"}
-        return math.sqrt(n["SS"] / n["NS"] / (n["SN"] / n["NN"]))
+        n = lambda side, road: ((od == side) & (rd == road)).sum()
+        return math.sqrt(n(a, a) / n(b, a) / (n(a, b) / n(b, b)))
 
     corners = np.array([np.mean(g[:-1], axis=0) for g in rings])
     assert 0.97 <= round(force(d.lon, d.lat), 2) <= 1.01
