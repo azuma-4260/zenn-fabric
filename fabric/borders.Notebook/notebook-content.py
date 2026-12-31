@@ -120,48 +120,31 @@ def border_side(lon, lat, seg, far=2 * BAND):
     return line, dist, left
 
 
-def same_place_ratio(a, b):
-    """a と b は、まとまりごとの (分子, 分母)。同じまとまりどうしで比べた「a の比 ÷ b の比」と95%区間"""
-    n = a.sum(1) + b.sum(1)
-    return boot_ratio(a[:, 0] * b[:, 1] / n, a[:, 1] * b[:, 0] / n)
-
-
-def road_pull(t):
-    """道の力の対数。南北の家と東西の家から出した値の幾何平均。列は PULL の順"""
-    with np.errstate(divide="ignore", invalid="ignore"):
-        return np.log(t[..., 0] * t[..., 1] / (t[..., 2] * t[..., 3]) * t[..., 4] * t[..., 5] / (t[..., 6] * t[..., 7])) / 4
-
-
-PULL = ["S_S", "N_N", "S_N", "N_S", "E_E", "W_W", "E_W", "W_E"]
-MEASURES = {"ns": (["S_E", "S_W"], ["N_E", "N_W"]), "ew": (["E_N", "E_S"], ["W_N", "W_S"])}
+PULL = [("S_S", "N_S"), ("N_N", "S_N"), ("E_E", "W_E"), ("W_W", "E_W")]  # 道の側と反対側。道が南、北、東、西の順
+SPLIT = {"ns": [(["S_E", "S_W"], ["N_E", "N_W"])], "ew": [(["E_N", "E_S"], ["W_N", "W_S"])], "pull": [([p], [q]) for p, q in PULL]}
 
 
 def compare(a, b, times=2000, seed=1):
-    """a と b は、まとまりを行、COUNTS を列とする棟数の表。測り方ごとに1行を返す。両側に建物があるまとまりだけを使う"""
+    """a と b は、まとまりを行、COUNTS を列とする棟数の表。測り方ごとに1行を返す。両側に建物があるまとまりだけを使う。
+    diff は、同じまとまりどうしで比べた「a の比 ÷ b の比」(マンテル・ヘンツェル)。道の力は、4つの道の方角の比から出した値の4乗根"""
     rows = []
-    for name in ("ns", "ew", "pull"):
-        if name == "pull":
-            A, B = a[PULL], b[PULL]
-        else:
-            up, down = MEASURES[name]
-            A, B = (pd.DataFrame({0: t[up].sum(axis=1), 1: t[down].sum(axis=1)}) for t in (a, b))
+    for name, split in SPLIT.items():
+        A, B = (np.stack([np.stack([t[up].sum(axis=1), t[down].sum(axis=1)], axis=1) for up, down in split], axis=2).astype(float) for t in (a, b))
+        A, B = (pd.DataFrame(v.reshape(len(v), 2 * len(split)), index=t.index) for v, t in ((A, a), (B, b)))
         A, B = A[A.sum(axis=1) > 0], B[B.sum(axis=1) > 0]
         both = A.index.intersection(B.index)
-        A, B = A.loc[both].to_numpy(float), B.loc[both].to_numpy(float)
+        A, B = (v.loc[both].to_numpy().reshape(len(both), 2, len(split)) for v in (A, B))
         row = {"measure": name, "places": len(both), "n_a": int(A.sum()), "n_b": int(B.sum())}
         if min(row["n_a"], row["n_b"]) >= MIN_NS:
-            if name == "pull":
-                w = np.random.default_rng(seed).multinomial(len(both), np.full(len(both), 1 / len(both)), size=times)
-                la, lb = road_pull(A.sum(0)), road_pull(B.sum(0))
-                d = road_pull(w @ A) - road_pull(w @ B)
-                row |= {"ratio_a": np.exp(la), "ratio_b": np.exp(lb), "diff": np.exp(la - lb)}
-                row["lo"], row["hi"] = np.exp(np.nanquantile(d, [0.025, 0.975]))
-            else:
-                with np.errstate(divide="ignore"):
-                    row |= {"ratio_a": A[:, 0].sum() / A[:, 1].sum(), "ratio_b": B[:, 0].sum() / B[:, 1].sum()}
-                row["diff"], row["lo"], row["hi"] = same_place_ratio(A, B)
-            if len(both) < MIN_PLACES:
-                row["lo"] = row["hi"] = np.nan
+            with np.errstate(divide="ignore", invalid="ignore"):
+                each = lambda t: np.exp(np.log(t[0] / t[1]).mean())
+                n = A.sum(1) + B.sum(1)
+                up, down = (np.where(n > 0, A[:, i] * B[:, 1 - i] / n, 0.0) for i in (0, 1))
+                mean = lambda w: np.log((w @ up) / (w @ down)).mean(-1)
+                row |= {"ratio_a": each(A.sum(0)), "ratio_b": each(B.sum(0)), "diff": np.exp(mean(np.ones(len(both))))}
+                if len(both) >= MIN_PLACES:
+                    draw = np.random.default_rng(seed).multinomial(len(both), np.full(len(both), 1 / len(both)), size=times)
+                    row["lo"], row["hi"] = np.exp(np.nanquantile(mean(draw), [0.025, 0.975]))
         rows.append(row)
     k = ["ratio_a", "ratio_b", "diff", "lo", "hi"]
     d = pd.DataFrame(rows, columns=["measure", "places", "n_a", "n_b"] + k)
@@ -195,6 +178,23 @@ def spread(r, times=2000, seed=1):
             "off_one": int(((r.lo > 1) | (r.hi < 1)).sum()), "with_interval": int(ok.sum()),
             "beyond_noise": np.exp(np.sqrt(max(0.0, (x[ok] ** 2 - se[ok] ** 2).mean()))) if ok.any() else np.nan}
 
+
+def summary(P):
+    """組ごとの表を、測り方と選び方ごとに1行にまとめる"""
+    border, inside, places = P.kind == "border", P.kind == "inside", P.places >= MIN_PLACES
+    similar = np.maximum(P.notched_a, P.notched_b) <= 2 * np.minimum(P.notched_a, P.notched_b)
+    use = {"border": border, "border_similar": border & similar, "border20": P.kind == "border20", "inside": inside, "border_places": border & places, "inside_places": inside & places}
+    rows = []
+    for m in SPLIT:
+        for kind, k in use.items():
+            d = P[k & (P.measure == m)]
+            row = {"measure": m, "kind": kind} | spread(d)
+            if m == "ns" and kind.startswith("border"):
+                e = d[d.deep_a.notna() & d.deep_b.notna()]
+                row |= {"with_deep": len(e), "same_way_as_deep": int(((e["diff"] > 1) == (e.deep_a > e.deep_b)).sum())}
+            rows.append(row)
+    return pd.DataFrame(rows)
+
 # METADATA ********************
 
 # META {
@@ -211,7 +211,7 @@ D = spark.read.parquet(*overture_files(release, "divisions", "division_boundary"
     .where("forall(sources, s -> s.dataset = 'OpenStreetMap')").select("id", "division_ids", "is_disputed", "geometry").toPandas().sort_values("id").reset_index(drop=True)
 ids = sorted({i for v in D.division_ids for i in v})
 name = spark.read.parquet(*overture_files(release, "divisions", "division")).where(F.col("id").isin(ids)) \
-    .select("id", "country", F.coalesce(F.col("names.common")["ja"], F.col("names.primary")).alias("name")).toPandas().set_index("id")
+    .select("id", "country", "subtype", F.coalesce(F.col("names.common")["ja"], F.col("names.primary")).alias("name")).toPandas().set_index("id")
 assert len(name) == len(ids), "国境の線にある国の番号が、国の一覧に無い"
 D["left"], D["right"] = (D.division_ids.str[i].map(name.country) for i in (0, 1))
 S = pd.DataFrame(np.concatenate([border_segments(i, wkb_lines(g)) for i, g in enumerate(D.geometry)]), columns=[c.split()[0] for c in LINES.split(", ")]).astype({"line": "int32"})
@@ -286,27 +286,17 @@ geo = json.load(open("/lakehouse/default/Files/ref/ne_10m_admin_0_countries_jpn_
 two = {f["properties"]["ADM0_A3"]: f["properties"]["ISO_A2_EH"] for f in geo["features"]}
 deep = c.merge(close[["cell_y", "cell_x"]].drop_duplicates(), on=["cell_y", "cell_x"], how="left", indicator=True).query("_merge == 'left_only'")
 deep = deep.assign(two=deep.country.map(two)).groupby("two")[COUNTS].sum()
-deep["s"], deep["n"] = (deep[v].sum(axis=1) for v in MEASURES["ns"])
+deep["s"], deep["n"] = (deep[v].sum(axis=1) for v in SPLIT["ns"][0])
 deep = deep[deep.s + deep.n >= MIN_NS]
 deep = (deep.s / deep.n).replace([np.inf, 0], np.nan)
 ns = P.kind.isin(["border", "border20"]) & (P.measure == "ns")
 P["deep_a"], P["deep_b"] = P.a.map(deep).where(ns), P.b.map(deep).where(ns)
-ja = name.drop_duplicates("country").set_index("country").name
+# 1つの符号に複数の地域が入ることがある(MA のモロッコと西サハラ)ので、国の名前を先に取る
+ja = name.assign(part=name.subtype != "country").sort_values(["part", "name"]).drop_duplicates("country").set_index("country").name
 P.insert(3, "a_ja", P.a.map(ja))
 P.insert(4, "b_ja", P.b.map(ja))
 
-similar = np.maximum(P.notched_a, P.notched_b) <= 2 * np.minimum(P.notched_a, P.notched_b)
-rows = []
-for m in ("ns", "ew", "pull"):
-    for kind, use in (("border", P.kind == "border"), ("border_similar", (P.kind == "border") & similar), ("border20", P.kind == "border20"), ("inside", P.kind == "inside"),
-                      ("border_places", (P.kind == "border") & (P.places >= MIN_PLACES)), ("inside_places", (P.kind == "inside") & (P.places >= MIN_PLACES))):
-        d = P[use & (P.measure == m)]
-        row = {"measure": m, "kind": kind} | spread(d)
-        if m == "ns" and kind.startswith("border"):
-            e = d[d.deep_a.notna() & d.deep_b.notna()]
-            row |= {"with_deep": len(e), "same_way_as_deep": int(((e["diff"] > 1) == (e.deep_a > e.deep_b)).sum())}
-        rows.append(row)
-G = pd.DataFrame(rows)
+G = summary(P)
 os.makedirs("/lakehouse/default/Files/export", exist_ok=True)
 P.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_borders.csv", index=False)
 G.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_borders_summary.csv", index=False)

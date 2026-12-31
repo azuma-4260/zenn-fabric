@@ -55,7 +55,7 @@ flowchart LR
 3. ワークスペースの設定 → Data Engineering/Science → Spark 設定 → 高コンカレンシーで、「パイプラインで複数のノートブックを実行する」を有効にする。全工程が1つの Spark セッションを使い回す。
 4. リポジトリのルートで `uv tool install ms-fabric-cli` を実行し、`fab auth login` で Fabric にサインインする。
 5. Fabric でレイクハウスを開き、URL の `/groups/` に続くワークスペースの ID と `/lakehouses/` に続くレイクハウスの ID を控える。[fx.py](tools/fx.py) と [make_pipeline.py](tools/make_pipeline.py) の `WS` をワークスペースの ID に、`fx.py` の `LH` をレイクハウスの ID に替える。各ノートブックの先頭に `default_lakehouse_workspace_id` と `default_lakehouse` があれば、同じ ID に替える。
-6. パイプラインの定義を作る。先に全11本のノートブックを取り込み、次にパイプラインを取り込む。2回目の `deploy` は、先に作ったノートブックの ID をパイプラインの定義に埋める。
+6. パイプラインの定義を作る。先に `borders` を除く11本のノートブックを取り込み、次にパイプラインを取り込む。2回目の `deploy` は、先に作ったノートブックの ID をパイプラインの定義に埋める。
 
    ```sh
    python3 fabric/tools/make_pipeline.py
@@ -218,7 +218,7 @@ Fabric の `aggregate` ノートブックは、建物が開いた方角と最寄
 | 命令 | 作るもの |
 |---|---|
 | `fx.py get Files/export/名前.csv 手元/名前.csv` | Fabric が書き出した CSV の写し |
-| `summarize.py 手元のフォルダ` | 香川、全国、全世界の `*_cells.csv` から、国別・緯度別の集計表と、開いた方角と道の方角ごとの棟数の表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる。世界の300軒の正答率は、国別にもまとめる |
+| `summarize.py 手元のフォルダ` | 香川、全国、全世界の `*_cells.csv` から、国別・緯度別の集計表と、開いた方角と道の方角ごとの棟数の表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる。世界の300軒の正答率は、国別にもまとめる。国境の両側の表は、そのまま写す |
 | `figures.py` | [results/](results/README.md) の集計表から [images/minami/](../images/minami) の図を作る |
 | `check_article.py` | [記事の下書き](../article/draft.md) と [README.md](../README.md) の数字、[結果](../idea/plan/result.md) の主な数字が、集計表と合っているかの確認。記事と README.md は、照合していない数字が残っていても失敗する。公開表の `inf` と、記事が参照する画像も確かめる |
 

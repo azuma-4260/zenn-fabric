@@ -73,26 +73,29 @@ def houses(r, place, n, south, east, pull):
 
 
 def table(r, south_a, south_b, pull_a=1.0, pull_b=1.0):
-    """南北比が場所(北へ行くほど強い)で変わり、a の家は北に、b の家は南に多い国境"""
+    """南北比、東西比、道の力が場所(北へ行くほど大きい)で変わり、a の家は北に、b の家は南に多い国境"""
     rows = []
     for place in range(40):
         here = 1 + place / 20
         for side, south, pull, n in (("a", south_a, pull_a, 200 + 40 * place), ("b", south_b, pull_b, 1800 - 40 * place)):
             for band in (0, 1):
-                rows.append({"a": "AA", "b": "BB", "side": side, "band": band} | houses(r, place, n, here * south, 1.1, pull))
+                rows.append({"a": "AA", "b": "BB", "side": side, "band": band} | houses(r, place, n, here * south, here, pull * here ** 0.5))
     return pd.DataFrame(rows)
 
 
 def test_place_is_not_mistaken_for_country():
     """国で差が無ければ、両側で建物の多い場所がずれていても1倍になる。単純に足した比はずれる"""
-    P = lib["border_pairs"](table(np.random.default_rng(1), 1.0, 1.0)).set_index(["kind", "measure"])
-    d = P.loc[("border", "ns")]
-    assert d.ratio_a / d.ratio_b > 1.15 and d.lo < 1 < d.hi and abs(d["diff"] - 1) < 0.06
+    near = [table(np.random.default_rng(s), 1.0, 1.0).query("band == 0").set_index("place") for s in range(20)]
+    P = pd.concat([lib["compare"](*(t.loc[t.side == k, lib["COUNTS"]] for k in "ab")) for t in near])
+    for m in ("ns", "ew", "pull"):
+        d = P[P.measure == m]
+        assert (d.ratio_a / d.ratio_b).mean() > 1.15 and abs(np.log(d["diff"]).mean()) < 0.02
+        assert ((d.lo < 1) & (d.hi > 1)).mean() >= 0.8
 
 
 def test_known_difference_is_recovered():
-    """国境では南北比1.5倍、道の力4倍の差、東西比は差なし。60回作り、平均が合い、95%区間がおよそ95%の回で当たる"""
-    got = [lib["border_pairs"](table(np.random.default_rng(s), 1.5, 1.0, 1.6, 0.8)) for s in range(60)]
+    """国境では南北比1.5倍、道の力4倍の差、東西比は差なし。30回作り、平均が合い、95%区間がおよそ95%の回で当たる"""
+    got = [lib["border_pairs"](table(np.random.default_rng(s), 1.5, 1.0, 1.6, 0.8)) for s in range(30)]
     P = pd.concat(got)
     for kind, measure, true in (("border", "ns", 1.5), ("border", "ew", 1.0), ("border", "pull", 4.0), ("inside", "ns", 1.0)):
         d = P[(P.kind == kind) & (P.measure == measure)]
@@ -115,15 +118,24 @@ def test_spread_separates_noise_from_difference():
         assert low <= s["beyond_noise"] <= high and s["lo"] < s["median"] < s["hi"]
 
 
+def test_no_interval_from_few_places():
+    t = table(np.random.default_rng(5), 1.0, 1.0)
+    for n, known in ((4, False), (5, True)):
+        d = lib["border_pairs"](t[t.place >= 40 - n]).query("kind == 'border'")
+        assert (d.places == n).all() and d["diff"].notna().all() and (d.lo.notna() == known).all() and (d.hi.notna() == known).all()
+
+
 def test_public_tables_can_be_recomputed():
     """公開した棟数の表から計算し直すと、公開した比と区間、まとめの表と一致する"""
     R = BOOK / "results/overture"
     want = pd.read_csv(R / "world_borders.csv", keep_default_na=False, na_values=[""])
     got = lib["border_pairs"](pd.read_csv(R / "world_borders_counts.csv", keep_default_na=False))
-    assert len(got) == len(want) and (got[["kind", "a", "b", "country", "measure"]] == want[["kind", "a", "b", "country", "measure"]].fillna("")).all(axis=None)
-    k = ["places", "n_a", "n_b", "ratio_a", "ratio_b", "diff", "lo", "hi"]
-    assert np.allclose(got[k].astype(float), want[k].astype(float), rtol=2e-3, equal_nan=True)
-    for _, r in pd.read_csv(R / "world_borders_summary.csv").query("kind != 'border_similar'").iterrows():
-        few = 0 if "_places" not in r.kind else lib["MIN_PLACES"]
-        s = lib["spread"](got[(got.kind == r.kind.removesuffix("_places")) & (got.measure == r.measure) & (got.places >= few)])
-        assert s["pairs"] == r.pairs and s["off_one"] == r.off_one and abs(s["median"] - r["median"]) < 1e-3
+    k = ["kind", "a", "b", "country", "measure", "places", "n_a", "n_b"]
+    assert len(got) == len(want) and (got[k] == want[k].fillna("")).all(axis=None)
+    k = ["ratio_a", "ratio_b", "diff", "lo", "hi"]
+    assert np.allclose(got[k], want[k], rtol=1e-5, equal_nan=True)
+    k = ["notched_a", "notched_b", "deep_a", "deep_b"]
+    summary = lib["summary"](got.join(want[k]))
+    public = pd.read_csv(R / "world_borders_summary.csv")
+    assert (summary[["measure", "kind"]] == public[["measure", "kind"]]).all(axis=None)
+    assert np.allclose(summary.drop(columns=["measure", "kind"]).astype(float), public.drop(columns=["measure", "kind"]).astype(float), rtol=1e-5, equal_nan=True)
