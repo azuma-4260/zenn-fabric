@@ -1,0 +1,5 @@
+expression 'DirectLake - minami' =
+		let
+		    Source = AzureStorage.DataLake("https://onelake.dfs.fabric.microsoft.com/{{workspace}}/{{minami.Lakehouse}}", [HierarchicalNavigation=true])
+		in
+		    Source
