@@ -161,6 +161,30 @@ def test_zero_counts_give_no_ratio():
     assert math.isnan(c.ns_all[0]) and math.isnan(c.sun[0]) and c.ns_all_n[0] > 0 and c.ew_all[0] > 0
 
 
+def test_zero_counts_give_no_ratio_in_totals():
+    """北に開いた家が1棟も無い国でも、まとめの表に inf が出ない"""
+    c = lib["cell_stats"](lib["block_counts"](town(2, 3).query("open_dir != 'N'")))
+    s, n = lib["_pick"](c, "ns_all")
+    for g in (lib["group_stats"](c), lib["group_stats_counts"](c, {"ns_all": (s, n)})):
+        g = g.set_index("name")
+        assert g.n["ns_all"] > 0 and g.loc["ns_all", ["ratio", "lo", "hi"]].isna().all()
+        assert not np.isinf(g.select_dtypes("number").to_numpy()).any()
+
+
+def test_bases_drop_one_is_blank_outside():
+    """施設を1つずつ抜いた範囲は中だけで出す。周りでは inf ではなく空欄になる"""
+    import pandas as pd
+    nb = (ROOT / "fabric/bases.Notebook/notebook-content.py").read_text()
+    cell = nb[nb.index("def pick(d, roads):"):nb.index('t = r[r.open_dir.isin(["S", "N"])]')]
+    r = pd.DataFrame([(kind, name, pl, b, True, o, "E", n) for kind in ("us", "sdf") for pl in ("in", "out") for b, name in enumerate("ABC") for o, n in (("S", 10 + b), ("N", 8))],
+                     columns=["kind", "name", "place", "block", "house", "open_dir", "road_dir", "n"])
+    ns = dict(lib) | {"r": r}
+    exec(cell, ns)
+    t = pd.DataFrame(ns["rows"]).query("roads == 'all'").set_index("place")
+    assert np.allclose(t.loc["in", "drop_one_min"], 21 / 16) and np.allclose(t.loc["in", "drop_one_max"], 23 / 16)
+    assert t.loc["out", ["drop_one_min", "drop_one_max"]].isna().all(axis=None)
+
+
 def guess(heading, y=700):
     import pandas as pd
     return lib["north_guess"](pd.DataFrame({"cell_y": y, "cell_x": 2780, "heading": heading})).set_index("n")
