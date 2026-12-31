@@ -94,7 +94,7 @@ for region, source in (("japan", "gsi"), ("world", "overture")):
     write(table(c, ["lat_band", "place"]), source, f"{region}_latitude.csv")
     if region == "world":
         write(table(c, ["country", "country_ja"]).sort_values("cells", ascending=False), source, "world_countries.csv")
-    for t in ("confirm", "capitals", "bases", "bases_each", "foreign", "borders", "borders_summary", "borders_counts"):
+    for t in ("confirm", "capitals", "bases", "bases_each", "foreign", "borders", "borders_summary", "borders_counts", "borders_run"):
         f = src / f"{region}_{source}_{t}.csv"
         if f.exists():
             # 国の符号の NA(ナミビア)を空欄と読み違えない

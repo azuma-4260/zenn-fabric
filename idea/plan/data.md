@@ -18,7 +18,7 @@
 - **Overture の公開期間は最長60日**([公式の説明](https://docs.overturemaps.org/release-calendar/))。使う版は、おおむね2027年2月中旬に公開の置き場から消える。次の版は2027年1月20日の予定で、応募の締切より後になる。記事には「版の番号を新しいものに替えて動かす」と書き、この版の集計表は自分で公開する。
 - 国土地理院のファイルは同じ名前のまま更新される。ETag が変わったら別の版として扱う。
 - **Overture の `sources` 確認(2026-12-16.0)**: `transportation/segment`(`subtype = 'road'`、対象6種)の全世界を調べたところ、OpenStreetMap が 202,656,449件、TomTom が 322,328件(0.16%)、複数ソース混在が 0件だった。`base/land_use`(`subtype = 'military'`、日本の範囲)は 5,924件すべてが OpenStreetMap のみだった。TomTom 由来を含めないよう、`ingest_overture` に加えて `join_roads`・`bases`・`local_run.py`・`probe_overture` も `sources[0].dataset = 'OpenStreetMap'` で絞る形にそろえた。
-- **国境の線の `sources` 確認(2026-12-16.0)**: `divisions` には geoBoundaries など、OpenStreetMap ではない出典(CC BY 4.0)のデータも入りうる。陸の国境374本はすべて OpenStreetMap だけだった。このうち47本は争いのある国境で、比較から外す。`type=division` から使うのは、国の符号と名前だけ。
+- **国境の線の `sources` 確認(2026-12-16.0)**: `divisions` には geoBoundaries など、OpenStreetMap ではない出典(CC BY 4.0)のデータも入りうる。陸の国境374本はすべて OpenStreetMap だけだった。このうち47本は `is_disputed` が付いた線(国どうしが争っている国境と、境が不明で推定した国境)で、比較から外す。`type=division` から使うのは、国の符号と名前だけ。
 
 ## 2. 記事と図に書く出典
 記事の末尾に全部を書き、地図の図には、その図で使ったものを図の中か説明に書く。
