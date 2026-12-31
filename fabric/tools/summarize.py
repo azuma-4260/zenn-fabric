@@ -102,6 +102,9 @@ for region, source in (("japan", "gsi"), ("world", "overture")):
     f = src / f"{region}_{source}_north.csv"
     if f.exists():
         n = pd.read_csv(f)
+        v = set(n.version) | set(pd.read_csv(src / f"{region}_{source}_group.csv").version)
+        if len(v) > 1:
+            sys.exit(f"{f.name}: 北当てと集計で地図の版が違う {v}。追加検証(extra=yes)も動かし直す")
         if region == "world":
             by = n[n.n == 300].groupby(["country", "country_ja"])
             by = by.agg(cells=("south", "size"), south_median=("south", "median"), sunny_median=("sunny", "median")).reset_index()

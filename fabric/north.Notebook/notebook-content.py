@@ -56,7 +56,7 @@ save(o, "north", source, version)
 c = spark.table("cell_stats").where(here).where("enough").select(*k, "country", "country_ja", "lat_band")
 r = spark.table("north").where(here).join(c, k).toPandas()
 os.makedirs("/lakehouse/default/Files/export", exist_ok=True)
-r.drop(columns=["region", "source", "version"]).to_csv(f"/lakehouse/default/Files/export/{region}_{source}_north.csv", index=False)
+r.drop(columns=["region", "source"]).to_csv(f"/lakehouse/default/Files/export/{region}_{source}_north.csv", index=False)
 print(r.groupby("n").agg(cells=("south", "count"), short=("south", lambda s: s.isna().sum()), median=("south", "median"), over90=("south", lambda s: (s >= .9).sum())))
 log_run("north", version, source=source, cells=int(r[k].drop_duplicates().shape[0]))
 

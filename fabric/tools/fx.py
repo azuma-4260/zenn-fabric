@@ -62,7 +62,12 @@ def call(method, url, kind="fabric", ok=(200, 201, 202), **kw):
 
 
 def items():
-    return {f"{i['displayName']}.{i['type']}": i["id"] for i in call("GET", f"{API}/items").json()["value"]}
+    out, url = {}, f"{API}/items"
+    while url:
+        page = call("GET", url).json()
+        out |= {f"{i['displayName']}.{i['type']}": i["id"] for i in page["value"]}
+        url = page.get("continuationUri")
+    return out
 
 
 def lakehouse():

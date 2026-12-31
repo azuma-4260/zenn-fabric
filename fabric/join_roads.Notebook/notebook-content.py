@@ -51,7 +51,7 @@ from pyspark.sql import functions as F
 
 here = f"region = '{region}' AND source = '{source}'"
 b = spark.table("stg_building").where(here).where("heading is not null")
-stop_if_empty(b, source)
+stop_if_empty(source)
 version = b.select("version").first()[0]
 if source == "overture":
     assert version == release, f"建物は {version}、道は {release}"

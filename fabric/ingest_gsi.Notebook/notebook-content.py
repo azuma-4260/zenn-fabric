@@ -94,22 +94,19 @@ x0, y0, x1, y1 = box_cells(bbox)
 n = 1 << Z
 lon = np.arange(n + 1) / n * 360 - 180
 lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * np.arange(n + 1) / n))))
+e = pd.DataFrame({"id": ids, "size": size, "off": off})
+e["x"], e["y"] = id_xy(e.id)
 if bbox:
     # 範囲の端の区画にかかるタイルも入れ、1枚ずつ広げる
-    ix = np.flatnonzero((lon[1:] >= x0 / CELL) & (lon[:-1] <= x1 / CELL))
-    iy = np.flatnonzero((lat[:-1] >= y0 / CELL) & (lat[1:] <= y1 / CELL))
-    gx, gy = np.meshgrid(np.arange(ix[0] - 1, ix[-1] + 2), np.arange(iy[0] - 1, iy[-1] + 2))
-    tile = pd.DataFrame({"x": gx.ravel(), "y": gy.ravel()})
-    tile["id"] = zxy_id(tile.x, tile.y)
-    e = pd.DataFrame({"id": ids, "size": size, "off": off}).merge(tile, on="id")
-else:
-    e = pd.DataFrame({"id": ids, "size": size, "off": off})
-    e["x"], e["y"] = id_xy(e.id)
+    wide = lambda k: np.convolve(k, [1, 1, 1], "same") > 0
+    ix = wide((lon[1:] >= x0 / CELL) & (lon[:-1] <= x1 / CELL))
+    iy = wide((lat[:-1] >= y0 / CELL) & (lat[1:] <= y1 / CELL))
+    e = e[ix[e.x] & iy[e.y]].reset_index(drop=True)
 if len(e) == 0:
-    none = spark.createDataFrame([], MEASURED)
-    save(none, "stg_building", "gsi", version)  # 初めての実行でも、次のノートブックが読む表を作っておく
+    # 初めての実行でも、次のノートブックが読む表を作っておく
+    save(spark.createDataFrame([], MEASURED), "stg_building", "gsi", version)
     log_run("ingest_gsi", version, tiles=0)
-    stop_if_empty(none, "gsi")
+    stop_if_empty("gsi")
 e["chunk"] = e["off"] // CHUNK
 whole = pd.DataFrame({"chunk": off // CHUNK, "a": off, "b": off + size}).groupby("chunk").agg(a=("a", "min"), b=("b", "max"))
 e = e.join(whole, on="chunk")
