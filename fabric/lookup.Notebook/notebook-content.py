@@ -17,7 +17,7 @@
 
 # MARKDOWN ********************
 
-# 緯度と経度を入れると、その場所の約5km四方で、家がどちらに開いているかを答える。先に `aggregate` まで動かしておく。
+# 緯度と経度を入れると、その場所の約5km四方で、家がどちらに開いているかを答える。先に `aggregate` まで動かしておく。同じ区画に複数の実行結果があれば、`region` と地図の名前を付けて表示する。
 
 # PARAMETERS CELL ********************
 
@@ -45,11 +45,11 @@ lon = "135.7681"
 # CELL ********************
 
 y, x = int(cell_of(float(lat))), int(cell_of(float(lon)))
-r = spark.table("cell_stats").where(f"cell_y = {y} AND cell_x = {x} AND region IN ('japan', 'world')").toPandas()
+r = spark.table("cell_stats").where(f"cell_y = {y} AND cell_x = {x}").toPandas()
 if len(r) == 0:
     print("この区画には、測れた建物がありません")
 for c in r.itertuples():
-    print({"gsi": "国土地理院", "overture": "OpenStreetMap"}[c.source], c.version, f"北緯{y / CELL:.2f}〜{(y + 1) / CELL:.2f} 東経{x / CELL:.2f}〜{(x + 1) / CELL:.2f}")
+    print(c.region, {"gsi": "国土地理院", "overture": "OpenStreetMap"}[c.source], c.version, f"北緯{y / CELL:.2f}〜{(y + 1) / CELL:.2f} 東経{x / CELL:.2f}〜{(x + 1) / CELL:.2f}")
     if c.ns_all_n < MIN_NS:
         print(f"  南か北に開いた建物が{c.ns_all_n}棟しか無いので、分からない")
         continue

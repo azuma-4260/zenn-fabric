@@ -35,12 +35,12 @@ flowchart LR
 ## パイプラインに渡す値
 | 名前 | 例 | 意味 |
 |---|---|---|
-| `region` | `kagawa` | 結果に付ける名前。同じ名前で動かすと、その分だけを入れ替える |
+| `region` | `kagawa` | 結果に付ける名前。同じ名前と地図で動かすと、その分の結果を入れ替える |
 | `bbox` | `133.45,34.00,134.45,34.60` | 西,南,東,北。0.05度の倍数にする。空なら全部 |
 | `release` | `2026-12-16.0` | Overture の版 |
-| `maps` | `gsi,overture` | 使う地図 |
+| `maps` | `gsi,overture` | 使う地図。空にすると、地図の取り込みから集計までを省く |
 | `extra` | `no` | `yes` なら、全国と全世界が済んだ後の追加検証(`confirm`、`bases`、`foreign`、`north`)も続けて動かす |
-| `min_ns` | `0` | 南か北に開いた建物がこれより少ない区画は、道を探さず落とす |
+| `min_ns` | `0` | 南か北に開いた建物がこの数より少ない区画では、最寄りの道を探さない。道を使わない全体の比には、その区画も含める |
 
 ## 自分のワークスペースで動かす
 1. Fabric の試用版を始め、ワークスペースとレイクハウス `minami` を作る(レイクハウスのスキーマは無しにする)。
@@ -48,17 +48,68 @@ flowchart LR
    - 接続先: `https://overturemapswestus2.blob.core.windows.net/release`。**コンテナの `release` まで書く**。アカウントだけだと、匿名の接続テストに失敗する。
    - 認証: 匿名。名前: `overture_release`。
 3. ワークスペースの設定 → Data Engineering/Science → Spark 設定 → 高コンカレンシーで、「パイプラインで複数のノートブックを実行する」を有効にする。全工程が1つの Spark セッションを使い回す。
-4. 手元で `uv tool install ms-fabric-cli` と `fab auth login` を行う。
-5. [fx.py](tools/fx.py) の `WS`(ワークスペースの番号)と `LH`(レイクハウスの番号)、[make_pipeline.py](tools/make_pipeline.py) の `WS`、各ノートブックの先頭にある番号を自分のものに替える。
-6. 取り込んで動かす。
+4. リポジトリのルートで `uv tool install ms-fabric-cli` を実行し、`fab auth login` で Fabric にサインインする。
+5. Fabric でレイクハウスを開き、URL の `/groups/` に続くワークスペースの ID と `/lakehouses/` に続くレイクハウスの ID を控える。[fx.py](tools/fx.py) と [make_pipeline.py](tools/make_pipeline.py) の `WS` をワークスペースの ID に、`fx.py` の `LH` をレイクハウスの ID に替える。各ノートブックの先頭に `default_lakehouse_workspace_id` と `default_lakehouse` があれば、同じ ID に替える。
+6. パイプラインの定義を作る。先に全11本のノートブックを取り込み、次にパイプラインを取り込む。2回目の `deploy` は、先に作ったノートブックの ID をパイプラインの定義に埋める。
+
    ```sh
    python3 fabric/tools/make_pipeline.py
-   uv run --with ms-fabric-cli python fabric/tools/fx.py deploy minami_lib ingest_gsi ingest_overture join_roads aggregate
+   uv run --with ms-fabric-cli python fabric/tools/fx.py deploy \
+     minami_lib ingest_gsi ingest_overture join_roads aggregate \
+     confirm bases foreign north lookup probe_overture
    uv run --with ms-fabric-cli python fabric/tools/fx.py deploy minami
-   uv run --with ms-fabric-cli python fabric/tools/fx.py run minami
    ```
 
-Overture の版は最長60日で公開が終わる。`release` には公開中の版を渡す。
+### 香川で試す
+
+以下の例の `2026-12-16.0` は、本集計で使った Overture の版。公開期間は最長60日。この版の公開が終わっていたら、`release` を公開中の版に替える。全世界と追加検証には同じ版を渡す。[Overture のリリース一覧](https://docs.overturemaps.org/release-calendar/)
+
+```sh
+FX_WAIT=900 uv run --with ms-fabric-cli python fabric/tools/fx.py run minami \
+  region=kagawa bbox=133.45,34.00,134.45,34.60 maps=gsi,overture release=2026-12-16.0 min_ns=0 extra=no
+```
+
+`Completed` と表示されたら、高松市役所付近を検索する。
+
+```sh
+FX_WAIT=900 uv run --with ms-fabric-cli python fabric/tools/fx.py run lookup lat=34.3428 lon=134.0466
+```
+
+検索結果は Fabric で `lookup` の実行履歴を開き、この実行の標準出力で確認する。結果の先頭に `kagawa` と地図の名前が表示される。同じ区画を別の `region` でも集計していれば、その結果も表示される。
+
+### 全国・全世界・追加検証を実行する
+
+全国では `min_ns=0` で、棟数が少ない区画でも道を探す。`bbox=''` にすると、範囲を絞らずに処理する。
+
+```sh
+FX_WAIT=3600 uv run --with ms-fabric-cli python fabric/tools/fx.py run minami \
+  region=japan bbox='' maps=gsi min_ns=0 extra=no
+```
+
+全世界では `min_ns=400` で、南か北に開いた建物が400棟未満の区画では道を探す処理を省く。
+
+```sh
+FX_WAIT=7200 uv run --with ms-fabric-cli python fabric/tools/fx.py run minami \
+  region=world bbox='' maps=overture release=2026-12-16.0 min_ns=400 extra=no
+```
+
+全国と全世界の両方が `Completed` になったら、`maps=''` と `extra=yes` を指定する。保存済みの建物表を使って追加検証だけを動かす。
+
+```sh
+FX_WAIT=3600 uv run --with ms-fabric-cli python fabric/tools/fx.py run minami \
+  maps='' release=2026-12-16.0 extra=yes
+```
+
+### 実行の続きを待つ
+
+`fx.py run` と `fx.py wait` は、手元で待つ秒数を `FX_WAIT` から読み取る。指定しなければ50秒で待つのをやめる。`NotStarted` や `InProgress` で終了したときも、Fabric 側の実行はそのまま続く。
+
+最初の `job` 行に出た実行 ID を `job_id` に入れて、同じ実行を待つ。`lookup` を待つときは、`wait` の後の名前も `lookup` に替える。
+
+```sh
+job_id='ここに実行 ID を入れる'
+FX_WAIT=1800 uv run --with ms-fabric-cli python fabric/tools/fx.py wait minami "$job_id"
+```
 
 ## つまずいた所
 - **ショートカットのフォルダを Spark で開くと、一覧が終わらない。** Overture の置き場は階層つき(ADLS Gen2)で、Blob 型のショートカットではフォルダの中に自分自身が見えた。ADLS Gen2 型のショートカットは、匿名の接続では作れなかった。そこで、ファイル名だけを公開の置き場の一覧から取り、中身はショートカットから読んでいる。
@@ -70,7 +121,12 @@ Overture の版は最長60日で公開が終わる。`release` には公開中�
 ```sh
 uv run --with numpy --with pandas --with pyarrow --with scipy --with shapely --with pytest pytest fabric/tests
 ```
-手元で同じ範囲を測るときは [local_run.py](tools/local_run.py) を使う。
+手元で国土地理院のデータを試すには、[local_run.py](tools/local_run.py) に高松市役所付近の1区画を渡す。`local-gsi/` に建物ごとの Parquet と区画ごとの CSV ができる。
+
+```sh
+uv run --with numpy --with pandas --with pyarrow --with scipy --with pmtiles \
+  python fabric/tools/local_run.py gsi local-gsi 134.00,34.30,134.05,34.35
+```
 
 ## 記事の材料
 | 命令 | 作るもの |

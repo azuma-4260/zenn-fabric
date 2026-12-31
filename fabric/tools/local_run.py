@@ -1,7 +1,8 @@
 """Fabric と同じ範囲・同じ版を手元のPCで測り、「1棟1行」の表と区画ごとの棟数を書き出す。
 Fabric の出力は使わない。元のファイルは公開元から直接読む。
 
-uv run --with numpy --with pandas --with pyarrow --with scipy python fabric/tools/local_run.py overture|gsi 出力フォルダ [西,南,東,北]
+uv run --with numpy --with pandas --with pyarrow --with scipy --with pmtiles python fabric/tools/local_run.py gsi 出力フォルダ
+Overture を使う場合は `gsi` を `overture` に替える。範囲を変える場合は、出力フォルダの後に西,南,東,北を渡す。
 """
 import io
 import runpy
