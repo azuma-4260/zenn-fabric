@@ -67,9 +67,18 @@ def short(v):
 def write(d, *path):
     p = ROOT.joinpath("results", *path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    d.to_csv(p, index=False, float_format=short if len(d) > 1000 else "%.7g")
+    d.replace([np.inf, -np.inf], np.nan).to_csv(p, index=False, float_format=short if len(d) > 1000 else "%.7g")
     print(p.relative_to(ROOT), len(d), f"{p.stat().st_size / 1e6:.2f}MB")
 
+
+def counts(c):
+    return c[["cell_y", "cell_x"]].assign(pilot=in_pilot(c)).join(c[C])
+
+
+# 読者が最初に試す香川県の正解。400棟に満たない区画も残す
+for source in ("gsi", "overture"):
+    write(counts(pd.read_csv(src / f"kagawa_{source}_cells.csv")), source, "kagawa_counts.csv")
+    write(pd.read_csv(src / f"kagawa_{source}_group.csv"), source, "kagawa_group.csv")
 
 for region, source in (("japan", "gsi"), ("world", "overture")):
     c = pd.read_csv(src / f"{region}_{source}_cells.csv", low_memory=False)
@@ -78,7 +87,7 @@ for region, source in (("japan", "gsi"), ("world", "overture")):
     k = c[KEEP].copy()
     k[["lat", "lon"]] = k[["lat", "lon"]].astype(str)
     write(k, source, f"{region}_cells.csv")
-    write(c[["cell_y", "cell_x"]].assign(pilot=in_pilot(c)).join(c[C]), source, f"{region}_counts.csv")
+    write(counts(c), source, f"{region}_counts.csv")
     write(pd.read_csv(src / f"{region}_{source}_group.csv"), source, f"{region}_group.csv")
     c["place"] = np.where(c.country == "JPN", "日本", "ほか")
     write(table(c, ["lat_band", "place"]), source, f"{region}_latitude.csv")

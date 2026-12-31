@@ -79,6 +79,20 @@ FX_WAIT=900 uv run --with ms-fabric-cli python fabric/tools/fx.py run lookup lat
 
 検索結果は Fabric で `lookup` の実行履歴を開き、この実行の標準出力で確認する。結果の先頭に `kagawa` と地図の名前が表示される。同じ区画を別の `region` でも集計していれば、その結果も表示される。
 
+同じ版の地図を使っていれば、高松市役所付近の南北比は次の値になる。
+
+| 地図 | 南北比(95%区間) | 棟数 |
+|---|---|---|
+| 国土地理院 | 1.50倍(1.40〜1.60) | 5,720棟 |
+| OpenStreetMap | 1.00倍(0.86〜1.17) | 1,211棟 |
+
+範囲全体の正解は、[国土地理院](results/gsi/kagawa_group.csv)と [OpenStreetMap](results/overture/kagawa_group.csv) の `kagawa_group.csv` にある。Fabric が書き出した表を次の命令で取り、`cells_used` と `name` が同じ行の `n` と `ratio` を比べる。国土地理院の地図は同じ場所のまま更新され、Overture の古い版は公開が終わるので、版が違えば値も変わる。
+
+```sh
+uv run --with ms-fabric-cli python fabric/tools/fx.py get Files/export/kagawa_gsi_group.csv kagawa_gsi_group.csv
+uv run --with ms-fabric-cli python fabric/tools/fx.py get Files/export/kagawa_overture_group.csv kagawa_overture_group.csv
+```
+
 ### 全国・全世界・追加検証を実行する
 
 全国では `min_ns=0` で、棟数が少ない区画でも道を探す。`bbox=''` にすると、範囲を絞らずに処理する。
@@ -139,9 +153,9 @@ Fabric の `aggregate` ノートブックは、建物が開いた方角と最寄
 | 命令 | 作るもの |
 |---|---|
 | `fx.py get Files/export/名前.csv 手元/名前.csv` | Fabric が書き出した CSV の写し |
-| `summarize.py 手元のフォルダ` | `*_cells.csv` から、国別・緯度別の集計表と、開いた方角と道の方角ごとの棟数の表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる。世界の300軒の正答率は、国別にもまとめる |
-| `figures.py` | [results/](results/README.md) の集計表から `figures/` の図を作る |
-| `check_article.py` | [記事の下書き](../article/draft.md) と [README.md](../README.md) の数字、[結果](../idea/plan/result.md) の主な数字が、集計表と合っているかの確認。記事と README.md は、照合していない数字が残っていても失敗する |
+| `summarize.py 手元のフォルダ` | 香川、全国、全世界の `*_cells.csv` から、国別・緯度別の集計表と、開いた方角と道の方角ごとの棟数の表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる。世界の300軒の正答率は、国別にもまとめる |
+| `figures.py` | [results/](results/README.md) の集計表から [images/minami/](../images/minami) の図を作る |
+| `check_article.py` | [記事の下書き](../article/draft.md) と [README.md](../README.md) の数字、[結果](../idea/plan/result.md) の主な数字が、集計表と合っているかの確認。記事と README.md は、照合していない数字が残っていても失敗する。公開表の `inf` と、記事が参照する画像も確かめる |
 
 国別・緯度別の集計では、`summarize.py` が道の側と反対側に開いた家の割合（`to_road`、`from_road`）と、南北と東西それぞれの道の力（`street_ns`、`street_ew`）も計算する。
 
