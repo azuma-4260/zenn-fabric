@@ -238,9 +238,12 @@ def off_border(m, kind):
 bc = pd.read_csv(R / "overture/world_borders_counts.csv", keep_default_na=False).query("band == 0")
 side_ns = bc.assign(n=bc[["S_E", "S_W", "N_E", "N_W"]].sum(axis=1)).groupby(["a", "b", "side"]).n.sum().unstack().dropna()
 enough = int((side_ns.min(axis=1) >= 400).sum())
+br = pd.read_csv(R / "overture/world_borders_run.csv").iloc[0]
 nsb, few_border = bs.loc[("ns", "border")], int((bp.places < 5).sum())
 borders = [
     *(f"| {name}の差 | {ci_border(m, 'border')} | {ci_border(m, 'inside')} |" for m, name in (("ns", "南北比"), ("ew", "東西比"), ("pull", "道の力"))),
+    *(f"| {name}の差 | {ci_border(m, 'border_matched')} | {ci_border(m, 'inside_matched')} |" for m, name in (("ns", "南北比"), ("ew", "東西比"), ("pull", "道の力"))),
+    f"家は{half_up(br.near / 1e4, 0)}万棟で、争いのある国境に近い{half_up(br.disputed / 1e4, 0)}万棟と、どちらの側か決まらない{half_up(br.undecided / 1e4, 0)}万棟は",
     f"{int(nsb.with_deep)}組のうち{int(nsb.same_way_as_deep)}組で同じ", f"南北比の差は{x(bs['median']['ns', 'border_similar'])}、東西比の差は{x(bs['median']['ew', 'border_similar'])}で", f"広げると{x(bs['median']['ns', 'border20'])}と{x(bs['median']['ew', 'border20'])}。",
     *(f"| {r.a_ja} / {r.b_ja} | {x(r.ratio_a)} / {x(r.ratio_b)} | {x(r['diff'])}({half_up(r.lo, 2)}〜{half_up(r.hi, 2)}) |" for _, r in bp[bp.places >= 5].iterrows()), f"5か所以上ある{int((bp.places >= 5).sum())}組の",
     f"外れたのは{off_border('ns', 'border')}で", f"偽の国境では{off_border('ns', 'inside')}。", f"本物で{x(nsb.beyond_noise)}、偽物で{x(bs.beyond_noise['ns', 'inside'])}になる", f"本物で{off_border('ew', 'border')}、偽物で{off_border('ew', 'inside')}が外れ", f"差は{x(bs.beyond_noise['ew', 'border'])}と{x(bs.beyond_noise['ew', 'inside'])}になる",
