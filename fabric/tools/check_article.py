@@ -1,5 +1,6 @@
 """記事の下書き、README.md、idea/plan/result.md の数字が、集計表の数字と合っているかを確かめる。
 集計表から作った文が文書にあるかを見る。記事と README.md は、どの文にも入っていない数字が残っていても失敗する。
+区画別の棟数と国別の北当ての表は、ほかの集計表とも比べる。
 uv run --with pandas python fabric/tools/check_article.py
 """
 import re
@@ -60,6 +61,34 @@ def road_split(t):
     s = t.sum()
     north, south = s.S_N / s.N_N, s.S_S / s.N_S
     return x(north), x((north * south) ** 0.5), x((south / north) ** 0.5)
+
+
+def ratios(t):
+    """棟数の表から、*_confirm.csv にある8つの比の(分子, 分母)を出す"""
+    pick = {"ns_all": ("S", "N", "ENWSX"), "ew_all": ("E", "W", "ENWSX"), "ns_side": ("S", "N", "EW"), "ew_side": ("E", "W", "NS")} | {f"ns_{r.lower()}": ("S", "N", r) for r in "ENWS"}
+    return {k: tuple(t[[f"{side}_{r}" for r in roads]].sum(axis=1) for side in (a, b)) for k, (a, b, roads) in pick.items()}
+
+
+def bad_counts(name, counts, cells, confirm):
+    """棟数の表が、区画別の表と *_confirm.csv に合わない所を返す"""
+    if list(counts.index) != list(zip(cells.cell_y, cells.cell_x)):
+        return [f"{name}: 区画の並びが区画別の表と違う"]
+    out, r = [], ratios(counts)
+    for k in ("ns_all", "ew_all", "ns_side"):
+        a, b = (v.to_numpy(float) for v in r[k])
+        have = (a > 0) & (b > 0)
+        off = have != cells[k].notna().to_numpy()
+        # 区画別の表は有効数字4桁なので、丸めの分だけは違ってよい
+        off[have] |= abs(a[have] / b[have] / cells[k].to_numpy()[have] - 1) > 5.1e-4
+        if off.any():
+            out.append(f"{name}: {k} が区画別の表と違う区画が{off.sum()}")
+    for pilot, part in ((0, "下見に使っていない"), (1, "下見に重なる")):
+        d = confirm[confirm.part == part].set_index("name")
+        for k, v in r.items():
+            a, b = (int(s[counts.pilot == pilot].sum()) for s in v)
+            if a + b != d.n[k] or abs(a / b / d.ratio[k] - 1) > 1e-6:
+                out.append(f"{name}: 「{part}」の {k} が confirm の表と違う")
+    return out
 
 
 def ci_country(r, name):
@@ -162,7 +191,11 @@ KNOWN = {
 }
 NUMBER = re.compile(r"\d[\d,.]*(?:倍|%|億棟|万棟|区画|軒|度|番目|か所|か国|の国|の地域)|\d[\d,]{2,}棟")
 
-bad = []
+bad = bad_counts("japan_counts.csv", gsi_counts, jp, pd.read_csv(R / "gsi/japan_confirm.csv")) + bad_counts("world_counts.csv", osm_counts, wc, pd.read_csv(R / "overture/world_confirm.csv"))
+if not nc.cells.sort_index().equals(w.cells.sort_index()):
+    bad.append("world_north_countries.csv: 国ごとの区画の数が world_countries.csv と違う")
+if (nc.south_median["JPN"], nc.sunny_median["JPN"]) != (n.south_median["日本", 300], n.sunny_median["日本", 300]):
+    bad.append("world_north_countries.csv: 日本の正答率が world_north.csv と違う")
 for doc, phrases in WANT.items():
     text, used = DOCS[doc], set()
     bad += [f"{doc}: 集計表では「{s}」" for s in phrases if s not in text]

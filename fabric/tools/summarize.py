@@ -92,7 +92,9 @@ for region, source in (("japan", "gsi"), ("world", "overture")):
     if f.exists():
         n = pd.read_csv(f)
         if region == "world":
-            write(n[n.n == 300].groupby(["country", "country_ja"]).agg(cells=("south", "size"), south_median=("south", "median"), sunny_median=("sunny", "median")).reset_index().sort_values("cells", ascending=False, kind="stable"), source, "world_north_countries.csv")
+            by = n[n.n == 300].groupby(["country", "country_ja"])
+            by = by.agg(cells=("south", "size"), south_median=("south", "median"), sunny_median=("sunny", "median")).reset_index()
+            write(by.sort_values("cells", ascending=False, kind="stable"), source, "world_north_countries.csv")
         n["place"] = np.where(n.country == "JPN", "日本", np.where(n.cell_y >= 0, "海外の北半球", "海外の南半球"))
         q = lambda p: lambda s: s.quantile(p)
         write(n.groupby(["place", "n"]).agg(cells=("south", "size"), short=("south", lambda s: s.isna().sum()), south_median=("south", "median"), south_q25=("south", q(.25)), south_q75=("south", q(.75)),
