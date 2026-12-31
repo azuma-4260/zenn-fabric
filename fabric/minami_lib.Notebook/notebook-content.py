@@ -520,7 +520,7 @@ def block_counts(d):
 
 
 def cell_stats(w):
-    """区画ごとの比、95%区間、太陽の力と道の力。区間は、まとまりごとのばらつきから出す"""
+    """区画ごとの比、95%区間、道の影響を除いた南北比と道の力。区間は、まとまりごとのばらつきから出す"""
     g, keys = pd.factorize(pd.MultiIndex.from_frame(w[["cell_y", "cell_x"]]))
     m = len(keys)
     add = lambda v: np.bincount(g, v, m)

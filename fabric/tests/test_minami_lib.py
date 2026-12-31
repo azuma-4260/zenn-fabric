@@ -113,7 +113,7 @@ def test_road_reaches_neighbour_cells():
 
 
 def town(seed, cells=60, south=1.5, pull=1.4, lump=0.0):
-    """太陽の力 south と道の力 pull が分かっている町を作る。lump は、同じ向きの家が固まる強さ"""
+    """道の影響を除いた南北比 south と道の力 pull が分かっている町を作る。lump は、同じ向きの家が固まる強さ"""
     import pandas as pd
     r = np.random.default_rng(seed)
     n = cells * 1500
