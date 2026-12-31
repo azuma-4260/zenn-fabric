@@ -409,8 +409,10 @@ def box_cells(bbox):
     """"西,南,東,北" を、区画の番号の範囲 (x0, y0, x1, y1) にする。x1 と y1 は含まない。空なら全世界"""
     if not bbox:
         return -180 * CELL, -90 * CELL, 180 * CELL, 90 * CELL
-    w, s, e, n = (float(v) * CELL for v in bbox.split(","))
-    return round(w), round(s), round(e), round(n)
+    w, s, e, n = (float(v) for v in bbox.split(","))
+    if not (-180 <= w < e <= 180 and -90 <= s < n <= 90):
+        raise ValueError(f"bbox は 西,南,東,北 の順に書く: {bbox}")
+    return tuple(round(v * CELL) for v in (w, s, e, n))
 
 
 def cut_cells(d, cells):
@@ -825,6 +827,27 @@ def save(df, table, source, version):
     if DeltaTable.isDeltaTable(spark, f"Tables/{table}"):
         w = w.option("replaceWhere", f"region = '{region}' AND source = '{source}'")
     w.save(f"Tables/{table}")
+
+
+def stop_if_empty(rows, source):
+    """rows が空なら、ここでノートブックを終える。
+    国土地理院の地図は日本にしか無いので、海外の範囲では空になる。同じ名前の前の結果を消して正常に終わり、次の地図へ進ませる。
+    Overture は全世界にあるので、空なら範囲の間違いとみて失敗させる"""
+    if not rows.isEmpty():
+        return
+    if source != "gsi":
+        raise ValueError(f"この範囲に、向きを測れる建物が無い: {region} {bbox}")
+    from delta.tables import DeltaTable
+    for t in ("stg_building", "stg_road", "building", "cell_stats", "group_stats"):
+        if DeltaTable.isDeltaTable(spark, f"Tables/{t}"):
+            DeltaTable.forPath(spark, f"Tables/{t}").delete(f"region = '{region}' AND source = '{source}'")
+    for k in ("cells", "group"):
+        p = f"/lakehouse/default/Files/export/{region}_{source}_{k}.csv"
+        if os.path.exists(p):
+            os.remove(p)
+    end = f"国土地理院の地図には、この範囲に向きを測れる建物が無いので省いた: {region} {bbox}"
+    print(end)
+    notebookutils.notebook.exit(end)
 
 # METADATA ********************
 

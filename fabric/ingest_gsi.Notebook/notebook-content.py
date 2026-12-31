@@ -105,6 +105,11 @@ if bbox:
 else:
     e = pd.DataFrame({"id": ids, "size": size, "off": off})
     e["x"], e["y"] = id_xy(e.id)
+if len(e) == 0:
+    none = spark.createDataFrame([], MEASURED)
+    save(none, "stg_building", "gsi", version)  # 初めての実行でも、次のノートブックが読む表を作っておく
+    log_run("ingest_gsi", version, tiles=0)
+    stop_if_empty(none, "gsi")
 e["chunk"] = e["off"] // CHUNK
 whole = pd.DataFrame({"chunk": off // CHUNK, "a": off, "b": off + size}).groupby("chunk").agg(a=("a", "min"), b=("b", "max"))
 e = e.join(whole, on="chunk")
