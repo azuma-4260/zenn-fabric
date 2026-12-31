@@ -41,7 +41,8 @@ def direction(deg):
 
 
 def notch_batch(P):
-    """P は (棟, 頂点, 2) の閉じた輪郭(m)。面積、埋める割合、欠けた側の角度、長方形の中心を返す"""
+    """P は (棟, 頂点, 2) の閉じた輪郭(m)。元の輪郭の辺(長さ1m以上)に沿った最小長方形で、
+    面積、埋める割合、欠けた側の角度、長方形の中心を返す。閉じた輪郭が6点未満は角度を NaN にする"""
     x, y = P[..., 0], P[..., 1]
     k = x[:, :-1] * y[:, 1:] - x[:, 1:] * y[:, :-1]
     a = k.sum(1)
@@ -564,6 +565,29 @@ def group_stats(c, times=2000, seed=1):
         lo, hi = (np.nan, np.nan) if d is None else np.exp(np.nanquantile(d, [0.025, 0.975]))
         v = c[k].dropna() if k in c else pd.Series(dtype=float)
         rows.append({"name": k, "cells": len(c), "n": m, "ratio": np.exp(e), "lo": lo, "hi": hi, "median": v.median(), "cells_over_1": int((v > 1).sum()), "cells_with_ratio": len(v)})
+    return pd.DataFrame(rows)
+
+
+def group_stats_counts(c, pairs, times=2000, seed=1):
+    """区画ごとの(分子, 分母)の配列から、group_stats と同じ形の表を出す。道の方角を使わない全体集計に使う"""
+    m_cells = len(c)
+    arrs = {k: (np.asarray(a, float), np.asarray(b, float)) for k, (a, b) in pairs.items()}
+    draws = {k: np.empty(times) for k in arrs}
+    if m_cells > 1:
+        rng = np.random.default_rng(seed)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            for i in range(times):
+                idx = rng.integers(0, m_cells, size=m_cells)
+                for k, (a, b) in arrs.items():
+                    draws[k][i] = np.log(a[idx].sum() / b[idx].sum())
+    rows = []
+    with np.errstate(divide="ignore", invalid="ignore"):
+        for k, (a, b) in arrs.items():
+            sa, sb = a.sum(), b.sum()
+            e = np.log(sa / sb)
+            lo, hi = (np.nan, np.nan) if m_cells <= 1 else np.exp(np.nanquantile(draws[k], [0.025, 0.975]))
+            v = c[k].dropna() if k in c else pd.Series(dtype=float)
+            rows.append({"name": k, "cells": m_cells, "n": int(sa + sb), "ratio": np.exp(e), "lo": lo, "hi": hi, "median": v.median(), "cells_over_1": int((v > 1).sum()), "cells_with_ratio": len(v)})
     return pd.DataFrame(rows)
 
 # METADATA ********************

@@ -62,23 +62,46 @@ if not os.path.exists(p):
     urllib.request.urlretrieve(COUNTRIES, p)
 c = pd.concat([c, country_of(c.lon, c.lat, json.load(open(p)))], axis=1)
 c["lat_band"] = lat_band(c.lat)
-n = spark.table("stg_building").where(here).where("heading is null").groupBy("cell_y", "cell_x") \
+stg = spark.table("stg_building").where(here)
+n = stg.where("heading is null").groupBy("cell_y", "cell_x") \
     .agg(*[F.sum(k).alias(k) for k in ("n_all", "n_house", "n_lost")]).toPandas()
-c = n.merge(c, on=["cell_y", "cell_x"], how="left")
-for k in COUNTS + [f"{r}_n" for r in RATIOS]:
+idx = F.pmod(F.floor((F.col("heading") + 45.0) / 90.0).cast("int"), F.lit(4))
+stg_dir = stg.where("heading is not null").where(F.col("area") <= HOUSE).groupBy("cell_y", "cell_x") \
+    .agg(*[F.sum((idx == i).cast("long")).alias(f"stg_{d}") for i, d in enumerate("ENWS")]).toPandas()
+c = n.merge(c, on=["cell_y", "cell_x"], how="left").merge(stg_dir, on=["cell_y", "cell_x"], how="left")
+joined = c["ns_all_n"].notna()
+for k in COUNTS + [f"{r}_n" for r in RATIOS] + ["stg_E", "stg_N", "stg_W", "stg_S"]:
     c[k] = c[k].fillna(0).astype("int64")
-c["notched"] = c[COUNTS].sum(axis=1) / c.n_house.where(c.n_house > 0)
+stg_notched = c.stg_E + c.stg_N + c.stg_W + c.stg_S
+skipped = (~joined) & (stg_notched > 0)
+if skipped.any():
+    s, nn, ee, ww = c.loc[skipped, "stg_S"], c.loc[skipped, "stg_N"], c.loc[skipped, "stg_E"], c.loc[skipped, "stg_W"]
+    c.loc[skipped, "ns_all_n"] = s + nn
+    c.loc[skipped, "ew_all_n"] = ee + ww
+    with np.errstate(divide="ignore", invalid="ignore"):
+        c.loc[skipped, "ns_all"] = np.where((s > 0) & (nn > 0), s / nn, np.nan)
+        c.loc[skipped, "ew_all"] = np.where((ee > 0) & (ww > 0), ee / ww, np.nan)
+c["notched"] = stg_notched / c.n_house.where(c.n_house > 0)
 c["enough"] = c.ns_all_n >= MIN_NS
+assert not (c.enough & skipped).any(), "min_ns が MIN_NS より大きく、400棟以上の区画に道が付いていない"
 c = c.sort_values(["cell_y", "cell_x"]).reset_index(drop=True)
-g = pd.concat([group_stats(c[c.enough]).assign(cells_used="400棟以上"), group_stats(c).assign(cells_used="全部")])
-save(spark.createDataFrame(c), "cell_stats", source, version)
+g_enough = group_stats(c[c.enough]).assign(cells_used="400棟以上")
+if skipped.any():
+    # min_ns で道の結び付けを省いた区画があるため、「全部」では道を使わない南北比・東西比だけを出す
+    g_all = group_stats_counts(c, {"ns_all": (c.stg_S, c.stg_N), "ew_all": (c.stg_E, c.stg_W)}).assign(cells_used="全部")
+else:
+    g_all = group_stats(c).assign(cells_used="全部")
+g = pd.concat([g_enough, g_all], ignore_index=True)
+c_out = c.drop(columns=["stg_E", "stg_N", "stg_W", "stg_S"])
+save(spark.createDataFrame(c_out), "cell_stats", source, version)
 save(spark.createDataFrame(g), "group_stats", source, version)
 os.makedirs("/lakehouse/default/Files/export", exist_ok=True)
-c.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_cells.csv", index=False)
+c_out.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_cells.csv", index=False)
 g.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_group.csv", index=False)
-print(c[COUNTS].sum().to_dict(), c[["n_all", "n_house", "n_lost"]].sum().to_dict())
+print(c_out[COUNTS].sum().to_dict(), c_out[["n_all", "n_house", "n_lost"]].sum().to_dict())
 print(g.to_string())
-log_run("aggregate", version, source=source, cells=len(c), enough=int(c.enough.sum()))
+log_run("aggregate", version, source=source, cells=len(c_out), enough=int(c_out.enough.sum()),
+        dropped_cells=int((~c_out.enough).sum()), dropped_ns=int(c_out.loc[~c_out.enough, "ns_all_n"].sum()), roads_skipped=int(skipped.sum()))
 
 # METADATA ********************
 

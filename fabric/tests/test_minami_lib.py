@@ -233,3 +233,56 @@ def test_road_side_is_not_biased_by_the_notch():
     corners = np.array([np.mean(g[:-1], axis=0) for g in rings])
     assert abs(force(d.lon, d.lat) - 1) < 0.08
     assert force(*corners.T) > 1.25
+
+
+def test_quadrilateral_under_6_points_is_skipped():
+    """頂点が4つ(閉じた輪郭が5点)の台形は、埋める割合が65〜93%でも角度を出さない"""
+    trap = np.array([[(0, 0), (12, 0), (10, 10), (0, 10), (0, 0)]], dtype=float)
+    area, fill, heading, _, _ = lib["notch_batch"](trap)
+    assert 40 <= area[0] <= 300 and 0.65 <= fill[0] <= 0.93
+    assert math.isnan(heading[0])
+
+
+def test_short_edge_under_1m_is_ignored():
+    """長さ1m未満の辺は外接長方形の向きの候補に使わない"""
+    # 12x10 の L 字の角に 0.5m の斜めの面取りを入れても、軸に平行な長方形(面積120)が選ばれる
+    p = np.array([[(0, 0), (11.6, 0), (12, 0.3), (12, 6), (7, 6), (7, 10), (0, 10), (0, 0)]], dtype=float)
+    area, fill, heading, _, _ = lib["notch_batch"](p)
+    assert abs(area[0] / fill[0] - 120.0) < 1e-6 and math.isfinite(heading[0])
+
+
+def test_orthogonal_shapes_match_shapely_mbr_and_concave_diff_is_edge_aligned():
+    """直角のL字・コの字では shapely の最小外接長方形と一致し、凹みのある非直交多角形では元の辺に沿った最小長方形を選ぶ"""
+    for pts in (
+        [(0, 0), (12, 0), (12, 4), (6, 4), (6, 10), (0, 10), (0, 0)],
+        [(0, 0), (4, 0), (4, 4), (8, 4), (8, 0), (12, 0), (12, 10), (0, 10), (0, 0)],
+    ):
+        arr = np.array([pts], dtype=float)
+        area, fill, heading, rx, ry = lib["notch_batch"](arr)
+        mrr = shapely.minimum_rotated_rectangle(shapely.Polygon(pts))
+        assert abs(area[0] / fill[0] - mrr.area) < 1e-6
+        assert abs(rx[0] - mrr.centroid.x) < 1e-6 and abs(ry[0] - mrr.centroid.y) < 1e-6
+        assert math.isfinite(heading[0])
+
+    # 階段状にずれた輪郭では、凸包の斜め辺を使う shapely より面積が大きいが、元の辺に沿う長方形を選ぶ
+    concave = [(0, 0), (4, 0), (4, 3), (8, 3), (8, 6), (12, 6), (12, 10), (8, 10), (8, 7), (4, 7), (4, 4), (0, 4), (0, 0)]
+    area, fill, _, _, _ = lib["notch_batch"](np.array([concave], dtype=float))
+    edge_rect = area[0] / fill[0]
+    mrr_area = shapely.minimum_rotated_rectangle(shapely.Polygon(concave)).area
+    assert abs(edge_rect - 120.0) < 1e-6 and mrr_area < edge_rect - 10.0
+
+
+def test_group_stats_counts_matches_group_stats():
+    """道を使わない全体集計(group_stats_counts)が、同じデータで group_stats の ns_all / ew_all と一致する"""
+    c = lib["cell_stats"](lib["block_counts"](town(1)))
+    g1 = lib["group_stats"](c).set_index("name")
+    s, n = lib["_pick"](c, "ns_all")
+    e, w = lib["_pick"](c, "ew_all")
+    g2 = lib["group_stats_counts"](c, {"ns_all": (s, n), "ew_all": (e, w)}).set_index("name")
+    assert list(g2.index) == ["ns_all", "ew_all"]
+    for k in ("ns_all", "ew_all"):
+        assert g2.cells[k] == g1.cells[k] and g2.n[k] == g1.n[k]
+        assert g2.cells_over_1[k] == g1.cells_over_1[k] and g2.cells_with_ratio[k] == g1.cells_with_ratio[k]
+        assert abs(g2.ratio[k] - g1.ratio[k]) < 1e-12
+        assert abs(g2["median"][k] - g1["median"][k]) < 1e-12
+        assert abs(g2.lo[k] - g1.lo[k]) < 0.01 and abs(g2.hi[k] - g1.hi[k]) < 0.01
