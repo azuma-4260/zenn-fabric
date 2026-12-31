@@ -131,9 +131,18 @@ uv run --with numpy --with pandas --with pyarrow --with scipy --with pmtiles \
 ```
 
 ## 記事の材料
+
+Fabric の `aggregate` ノートブックは、建物が開いた方角と最寄りの道の方角ごとに棟数を数え、区画別・全体の集計をレイクハウスの `cell_stats` と `group_stats` に保存する。`north` ノートブックは、区画ごとに見る軒数を変えて正答率を計算し、`north` 表に保存する。どちらも結果を `Files/export/` に CSV で書き出す。
+
+手元のPCでは、書き出した CSV から次の表と図を作る。
+
 | 命令 | 作るもの |
 |---|---|
-| `fx.py get Files/export/名前.csv 手元/名前.csv` | Fabric が書き出した集計 |
-| `summarize.py 手元のフォルダ` | [results/](results/README.md) の軽い集計表 |
-| `figures.py` | `figures/` の図 |
+| `fx.py get Files/export/名前.csv 手元/名前.csv` | Fabric が書き出した CSV の写し |
+| `summarize.py 手元のフォルダ` | `*_cells.csv` から国別・緯度別の集計表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる |
+| `figures.py` | [results/](results/README.md) の集計表から `figures/` の図を作る |
 | `check_article.py` | [記事の下書き](../article/draft.md) の数字が集計表と合っているかの確認 |
+
+国別・緯度別の集計では、`summarize.py` が道の側と反対側に開いた家の割合（`to_road`、`from_road`）と、南北と東西それぞれの道の力（`street_ns`、`street_ew`）も計算する。
+
+記事に載せた国別の北当ては、書き出した `world_overture_north.csv` から `n = 300` の行を選び、国コード（`country`）ごとに正答率（`south`）の中央値を求めた。
