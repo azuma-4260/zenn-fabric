@@ -161,14 +161,16 @@ def test_zero_counts_give_no_ratio():
     assert math.isnan(c.ns_all[0]) and math.isnan(c.sun[0]) and c.ns_all_n[0] > 0 and c.ew_all[0] > 0
 
 
-def test_zero_counts_give_no_ratio_in_totals():
-    """北に開いた家が1棟も無い国でも、まとめの表に inf が出ない"""
-    c = lib["cell_stats"](lib["block_counts"](town(2, 3).query("open_dir != 'N'")))
+@pytest.mark.parametrize("none", ["N", "S"])
+def test_zero_counts_give_no_ratio_in_totals(none):
+    """北か南に開いた家が1棟も無い国では、まとめの表の比が inf や0ではなく空欄になる"""
+    c = lib["cell_stats"](lib["block_counts"](town(2, 3).query("open_dir != @none")))
     s, n = lib["_pick"](c, "ns_all")
     for g in (lib["group_stats"](c), lib["group_stats_counts"](c, {"ns_all": (s, n)})):
         g = g.set_index("name")
         assert g.n["ns_all"] > 0 and g.loc["ns_all", ["ratio", "lo", "hi"]].isna().all()
         assert not np.isinf(g.select_dtypes("number").to_numpy()).any()
+        assert "sun" not in g.index or g.loc["sun", ["ratio", "lo", "hi"]].isna().all()
 
 
 def test_bases_drop_one_is_blank_outside():

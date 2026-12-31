@@ -156,7 +156,7 @@ for th in (0.10, 0.05, 0.15):
                      "ratio_of_ratio": (a.sum() / e.sum()) / (x0 / (1 - x0)), "rr_lo": ci(hi / lo)[0], "rr_hi": ci(hi / lo)[1]})
     if th == 0.10:
         top = pd.Series([name[sorted(t)[0]] for t in G.towns]).value_counts().head(20)
-R = pd.DataFrame(rows)
+R = pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan)
 os.makedirs("/lakehouse/default/Files/export", exist_ok=True)
 R.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_foreign.csv", index=False)
 print(R.to_string())

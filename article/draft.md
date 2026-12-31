@@ -320,7 +320,7 @@ Overture の各版は、最長60日で公開が終わります。この記事で
 
 ## 出典
 
-- © OpenStreetMap contributors, Overture Maps Foundation。[Open Database License](https://www.openstreetmap.org/copyright) で提供されているデータを加工して作成(Overture Maps `2026-12-16.0`)。区画ごとの集計表も同じライセンスで公開しています。
+- © OpenStreetMap contributors, Overture Maps Foundation。[Open Database License](https://www.openstreetmap.org/copyright) で提供されているデータを加工して作成(Overture Maps `2026-12-16.0`)。この地図を元にした集計表も、同じライセンスで公開しています。
 - 出典:国土地理院ウェブサイト(https://github.com/gsi-cyberjapan/optimal_bvmap)。国土地理院 最適化ベクトルタイルを加工して作成。
 - 「令和2年国勢調査 地域メッシュ統計」(総務省統計局)を加工して作成。出典:政府統計の総合窓口(e-Stat)(https://www.e-stat.go.jp/)
 - 「市区町村別メッシュ・コード一覧」(総務省統計局)(https://www.stat.go.jp/data/mesh/m_itiran.html)を加工して作成。

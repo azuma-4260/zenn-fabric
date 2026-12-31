@@ -37,8 +37,9 @@ def pull(c, times=2000):
     for name, (a, b, p, q) in {"street_ns": ("S_S", "N_S", "N_N", "S_N"), "street_ew": ("E_E", "W_E", "W_W", "E_W")}.items():
         f = lambda t: np.sqrt(t[..., at[a]] * t[..., at[p]] / (t[..., at[b]] * t[..., at[q]]))
         with np.errstate(divide="ignore", invalid="ignore"):
-            out[name] = float(f(s.sum(0)))
-            if w is not None:
+            t = s.sum(0)
+            out[name] = float(f(t)) if all(t[at[k]] for k in (a, b, p, q)) else np.nan
+            if w is not None and not np.isnan(out[name]):
                 out[name + "_lo"], out[name + "_hi"] = np.nanquantile(f(w), [0.025, 0.975])
     t = c[C].sum()
     known = t[[k for k in C if k[-1] != "X"]].sum()

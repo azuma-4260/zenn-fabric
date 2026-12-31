@@ -10,8 +10,9 @@ Different terms apply to different parts of this repository.
 2. OpenStreetMap を元にしたデータ / Data derived from OpenStreetMap:
    Open Database License (ODbL) 1.0
    - fabric/results/overture/ の集計表
+     (c) OpenStreetMap contributors, Overture Maps Foundation
    - idea/base/area.json
-   (c) OpenStreetMap contributors, Overture Maps Foundation
+     (c) OpenStreetMap contributors
    https://opendatacommons.org/licenses/odbl/1-0/
    https://www.openstreetmap.org/copyright
    MIT License はこのデータには及びません。表を加工したデータベースを公開する
@@ -29,11 +30,13 @@ Different terms apply to different parts of this repository.
 
 3. 国の機関のデータを元にした集計表 / Tables derived from Japanese government data
    - fabric/results/gsi/
-   国土地理院と総務省統計局のデータを加工して作成したものです。出典の書き方は
+   国土地理院と総務省統計局のデータを加工して作成したものです。元のデータの
+   出典と、加工して作成したことを書けば、自由に使えます。書き方は
    fabric/results/README.md にあります。
    Created by processing data from the Geospatial Information Authority of
-   Japan and the Statistics Bureau of Japan. See fabric/results/README.md for
-   the required attribution.
+   Japan and the Statistics Bureau of Japan. You may use the tables freely if
+   you credit the sources and state that the data was processed. See
+   fabric/results/README.md for the attribution.
 
 4. 上に挙げていないもの / Everything else
    記事、そのほかの文書、図(images/)、下見の記録には、再利用の許可を
