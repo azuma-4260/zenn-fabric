@@ -18,13 +18,15 @@ MAY_MISS = re.compile(r"""
 """, re.M | re.X)
 
 
+@pytest.mark.parametrize("part", [0, 1, 2])
 @pytest.mark.parametrize("doc", [ART, TOP, RES])
-def test_every_number_is_checked(doc):
-    """どの数字の、どの桁を1つ増やしても減らしても失敗する。見逃してよいのは MAY_MISS の所だけ"""
+def test_every_number_is_checked(doc, part):
+    """どの数字の、どの桁を1つ増やしても減らしても失敗する。見逃してよいのは MAY_MISS の所だけ。
+    時間がかかるので、数字を3つに分けて、別々に動かせるようにする"""
     text = DOCS[doc]
     assert bad_text(doc, text) == []
     skip = {i for m in MAY_MISS.finditer(text) for i in range(*m.span())}
-    missed = [(i, new) for i, c in enumerate(text) if c in "0123456789" and i not in skip for new in (str((int(c) + 1) % 10), str((int(c) - 1) % 10)) if not bad_text(doc, text[:i] + new + text[i + 1:])]
+    missed = [(i, new) for i, c in enumerate(text) if i % 3 == part and c in "0123456789" and i not in skip for new in (str((int(c) + 1) % 10), str((int(c) - 1) % 10)) if not bad_text(doc, text[:i] + new + text[i + 1:])]
     assert [f"{text.count(chr(10), 0, i) + 1}行目: {text[max(0, i - 15):i]}[{text[i]}→{new}]{text[i + 1:i + 10]}" for i, new in missed] == []
 
 
@@ -51,6 +53,18 @@ def test_every_number_is_checked(doc):
     (ART, "欠けのある建物の数が近い", "建物の数が近い"),
     (ART, "9割以上当たる区画は73%でした", "9割以上当たる区画は98%でした"),
     (TOP, "日本で9割以上当たる区画は73%", "海外の北半球で9割以上当たる区画は73%"),
+    (ART, "| 国 | 南北比 | 東西比 |", "| 国 | 東西比 | 南北比 |"),
+    (ART, "スロバキア(2.66倍と1.07倍)", "スロバキア(1.07倍と2.66倍)"),
+    (ART, "道が北にある家は4.65倍、東は3.77倍", "道が北にある家は3.77倍、東は4.65倍"),
+    (ART, "ザンビアでは、西への偏りのほうが", "ジンバブエでは、西への偏りのほうが"),
+    (ART, "マラウイも同じですが、差が小さく、95%区間ではどちらとも言えません", "マラウイも同じで、95%区間でもそう言えます"),
+    (ART, "こちらは、道が北か南にある家だけで", "こちらは、道が東か西にある家だけで"),
+    (ART, "多くなりました。ただし、95%区間は1倍をまたぐ", "多くなりました。95%区間も1倍より小さい"),
+    (RES, "OpenStreetMap では95%区間の全体が1倍より小さい", "OpenStreetMap では95%区間の全体が1倍より大きい"),
+    (RES, "まとまりが10に満たない国(韓国、", "まとまりが10に満たない国(日本、"),
+    (RES, "3か国のうちザンビアだけ", "3か国のうちマラウイだけ"),
+    (RES, "1倍より上にあるのは45、下にあるのは11", "1倍より上にあるのは11、下にあるのは45"),
+    (RES, "国土地理院の4,219区画(下見に重なる区画を除く)", "OpenStreetMap の4,219区画(下見に重なる区画を除く)"),
 ])
 def test_rejects_swapped_meaning(doc, old, new):
     """数字がほかの所では正しくても、値、見出し、主語の取り違えを見つける"""

@@ -153,9 +153,10 @@ def world():
     d = pd.read_csv(R / "overture/world_cells.csv")
     d = d[d.ns_side.notna()]
     few = d.ns_side_n < 400
+    s35 = d[d.lat_band == "S35"].groupby("country").ns_side_n.sum()
     fig = plt.figure(figsize=(11, 6.3))
-    head(fig, "南に開く家が多いのは、日本だけではない。南半球の中緯度では北に開く",
-         f"最寄りの道が東か西にある家だけで数えた南北比。{len(d):,}区画。白い所は、OpenStreetMap に建物が十分に描かれていない\n薄い色は、そのうち南か北に開いた家が400棟に満たない区画(全体の{few.mean():.0%})。1区画ごとの値は不確かなので、広い範囲の傾向を見る", f"{OSM}\n海岸線: Made with Natural Earth", 0.975)
+    head(fig, "南に開く家が多いのは、日本だけではない。南緯35〜40度では北に開く",
+         f"最寄りの道が東か西にある家だけで数えた南北比。{len(d):,}区画。白い所は、描かれた建物が少ないなどの理由で、値を出していない\n薄い色は、そのうち南か北に開いた家が400棟に満たない区画(全体の{few.mean():.0%})。1区画ごとの値は不確かなので、広い範囲の傾向を見る", f"{OSM}\n海岸線: Made with Natural Earth", 0.975)
     norm = scale(fig, [0.05, 0.3, 0.2, 0.018], "南に開いた家 ÷ 北に開いた家")
     ax = fig.add_axes([0, 0.06, 1, 0.8], zorder=-1)
     ax.add_collection(coast())
@@ -163,11 +164,13 @@ def world():
     cells(ax, d[~few], "ns_side", norm, 1.1)
     ax.set(xlim=(-170, 180), ylim=(-56, 72), aspect=1.2)
     ax.axis("off")
+    ax.text(110, -52, f"南緯35〜40度で数えた家の{s35[['AUS', 'NZL']].sum() / s35.sum():.0%}は、\nオーストラリアとニュージーランドにある", fontsize=8.5, color=SUB, ha="right", va="bottom", linespacing=1.4, bbox=dict(color="white", pad=1))
     return fig
 
 
-LABELS = {"日本": (8, -13), "大韓民国": (8, 4), "ドイツ": (-8, 8), "イギリス": (8, -4), "ハンガリー": (8, 4), "フランス": (-14, 8), "アメリカ合衆国": (43, 4), "オーストラリア": (36, -30), "ニュージーランド": (8, -4), "デンマーク": (8, 4),
-          "インドネシア": (8, -4), "マラウイ": (8, -5), "ザンビア": (8, 2), "ジンバブエ": (8, 4), "オランダ": (8, -12), "スウェーデン": (8, 2), "ベルギー": (-10, 2), "インド": (-16, -14)}
+LABELS = {"日本": (8, -13), "大韓民国": (8, 4), "ドイツ": (-8, 8), "イギリス": (8, -4), "ハンガリー": (8, 4), "フランス": (-14, 8), "アメリカ合衆国": (24, 30), "オーストラリア": (16, -32), "ニュージーランド": (8, -4), "デンマーク": (8, 4),
+          "インドネシア": (8, -4), "マラウイ": (8, -5), "ザンビア": (8, 2), "ジンバブエ": (8, 4), "オランダ": (8, -12), "スウェーデン": (8, 2), "ベルギー": (-10, 2), "インド": (-16, -14), "アフガニスタン": (-8, 2), "タイ王国": (8, -4), "イスラエル": (-8, -4)}
+WIDEST = 2.3  # 国ごとの図の右端。ここを超える国は、右端に値を書く
 
 
 def countries():
@@ -176,8 +179,9 @@ def countries():
     south = pd.read_csv(R / "overture/world_cells.csv").groupby("country").cell_y.agg(lambda y: (y < 0).mean() > 0.5)
     fig = plt.figure(figsize=(9, 7.8))
     head(fig, "日本の家は南にも道の側にも開く。イギリスやドイツの家は道の反対側に開く",
-         f"20区画以上ある{len(d)}の国と地域。点の大きさは区画の数。緑は、区画の半分より多くが南半球にある国\n縦軸は、道が北の家の南北比と、道が南の家の南北比の平均\n道が家を引く力が北と南で同じで、ほかの条件もそろえば、道の影響はこの平均で打ち消し合う\n横軸の道の力は、南北に開いた家と東西に開いた家から出した値の平均。どちらの平均も幾何平均", OSM)
-    ax = fig.add_axes([0.1, 0.12, 0.87, 0.67])
+         f"20区画以上ある{len(d)}の国と地域。点の大きさは区画の数。緑は、区画の半分より多くが南半球にある国\n縦軸は、道が北の家の南北比と、道が南の家の南北比の平均\n道が家を引く力が北と南で同じで、ほかの条件もそろえば、道の影響はこの平均で打ち消し合う\n横軸の道の力は、南北に開いた家と東西に開いた家から出した値の平均。どちらの平均も幾何平均\n右端の矢印の国は、道の力が{WIDEST:g}倍を超えて図に収まらないので、値を書いた", OSM)
+    ax = fig.add_axes([0.1, 0.12, 0.87, 0.65])
+    far, d = d[d.pull > WIDEST], d[d.pull <= WIDEST]
     s = 14 + 3.2 * np.sqrt(d.cells)
     jp = d.country == "JPN"
     ax.scatter(d.pull[~jp], d.sun[~jp], s=s[~jp], color=np.where(d.country[~jp].map(south), AQUA, GRAY), edgecolor="white", lw=1)
@@ -185,13 +189,15 @@ def countries():
     for r in d.itertuples():
         if r.country_ja in LABELS:
             x, y = LABELS[r.country_ja]
-            ax.annotate({"大韓民国": "韓国", "アメリカ合衆国": "アメリカ"}.get(r.country_ja, r.country_ja), (r.pull, r.sun), (x, y), textcoords="offset points", fontsize=10,
+            ax.annotate({"大韓民国": "韓国", "アメリカ合衆国": "アメリカ", "タイ王国": "タイ"}.get(r.country_ja, r.country_ja), (r.pull, r.sun), (x, y), textcoords="offset points", fontsize=10,
                         weight="bold" if r.country == "JPN" else "normal", ha="left" if x > 0 else "right", arrowprops=dict(arrowstyle="-", color=SUB, lw=0.7, shrinkA=0, shrinkB=3) if abs(x) > 14 else None)
+    for r in far.itertuples():
+        ax.annotate(f"{r.country_ja} {r.pull:.2f}倍", (WIDEST, r.sun), (-22, 0), textcoords="offset points", fontsize=10, ha="right", va="center", arrowprops=dict(arrowstyle="-|>", color=GRAY, lw=1.5, shrinkA=2, shrinkB=0))
     ax.axhline(1, color=SUB, lw=1)
     ax.axvline(1, color=SUB, lw=1)
     ratio_axis(ax, [0.4, 0.5, 0.7, 1, 1.4, 2])
     ratio_axis(ax, [0.7, 1, 1.4, 2], "y")
-    ax.set(xlabel="← 道の反対側に開く      道の力      道の側に開く →", ylabel="← 北に開く      道が北の家と南の家で平均した南北比      南に開く →")
+    ax.set(xlim=(0.27, WIDEST), xlabel="← 道の反対側に開く      道の力      道の側に開く →", ylabel="← 北に開く      道が北の家と南の家で平均した南北比      南に開く →")
     return fig
 
 
@@ -239,7 +245,32 @@ def north():
     return fig
 
 
-ALL = {"0_method": method, "1_japan": japan, "2_road": road, "3_world": world, "4_countries": countries, "5_bases": bases, "6_north": north}
+def hungary():
+    """場所の選び方は outlines.py に書いた"""
+    d = pd.read_csv(R / "overture/hungary_outlines.csv")
+    w = pd.read_csv(R / "overture/world_cells.csv").set_index(["cell_y", "cell_x"])
+    fig = plt.figure(figsize=(10, 7))
+    head(fig, "ハンガリーの3か所の輪郭。L字の家が、道に沿って並んでいる",
+         "上が北。ハンガリーの168区画を南北比(道が東か西にある家)の順に並べ、下から1/4、半分、3/4の区画を選んだ\nそれぞれ、向きを測れた家が一番多い、東西約400m、南北約550mの範囲\n灰色は、四角い建物と、大きさなどが条件に合わない建物。線は、最寄りの道を決めるのに使った道路", OSM)
+    for i, ((_, y, x, south, west), q) in enumerate(d.groupby(["place", "cell_y", "cell_x", "south", "west"])):
+        ax = fig.add_axes([0.02 + i * 0.327, 0.09, 0.306, 0.64])
+        for r in q.itertuples():
+            p = np.array([v.split(" ") for v in r.lon_lat.split(";")], float)
+            if r.kind == "road":
+                ax.plot(*p.T, color="#8a8a8a", lw=1.6, zorder=1)
+            else:
+                ax.fill(*p.T, color={"S": ORANGE, "N": BLUE, "E": AQUA, "W": AQUA}.get(r.open_dir, "#dcdcdc"), lw=0, zorder=2)
+        ax.set(xlim=(west, west + 0.005), ylim=(south, south + 0.005), aspect=1 / np.cos(np.radians(south)), xticks=[], yticks=[])
+        for v in ax.spines.values():
+            v.set(visible=True, color=GRID)
+        ax.set_title(f"北緯{south:.3f}度 東経{west:.3f}度\n周りの約5km四方の南北比 {w.ns_side[y, x]:.2f}倍", fontsize=9, color=SUB, loc="left")
+    for i, (c, name) in enumerate(((ORANGE, "南に開いた家"), (BLUE, "北に開いた家"), (AQUA, "東か西に開いた家"))):
+        fig.text(0.02 + i * 0.14, 0.055, "■", color=c, fontsize=11)
+        fig.text(0.038 + i * 0.14, 0.057, name, fontsize=9)
+    return fig
+
+
+ALL = {"0_method": method, "1_japan": japan, "2_road": road, "3_world": world, "4_countries": countries, "5_bases": bases, "6_north": north, "8_hungary": hungary}
 for k in sys.argv[1:] or ALL:
     f = ALL[k]()
     f.savefig(OUT / f"{k}.png")
