@@ -50,6 +50,8 @@ from pyspark.sql import functions as F
 here = f"region = '{region}' AND source = '{source}'"
 stop_if_empty(source)
 b = spark.table("building").where(here).where(F.col("area") <= HOUSE)
+if b.isEmpty():
+    raise ValueError("最寄りの道を探した建物が1棟も無いので集計できない。min_ns を 0 にするか、範囲を広げる")
 version = b.select("version").first()[0]
 part = lambda v, c: F.greatest(F.lit(0), F.least(F.lit(BLOCKS - 1), F.floor((F.col(v) * CELL - F.col(c)) * BLOCKS)))
 w = b.withColumn("block", (part("lat", "cell_y") * BLOCKS + part("lon", "cell_x")).cast("int")) \
