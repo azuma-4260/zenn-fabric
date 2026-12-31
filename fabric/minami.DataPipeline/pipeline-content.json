@@ -24,7 +24,7 @@
               },
               "typeProperties": {
                 "notebookId": "{{ingest_gsi.Notebook}}",
-                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "workspaceId": "{{workspace}}",
                 "parameters": {
                   "region": {
                     "value": {
@@ -64,7 +64,7 @@
               },
               "typeProperties": {
                 "notebookId": "{{join_roads.Notebook}}",
-                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "workspaceId": "{{workspace}}",
                 "parameters": {
                   "region": {
                     "value": {
@@ -122,7 +122,7 @@
               },
               "typeProperties": {
                 "notebookId": "{{aggregate.Notebook}}",
-                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "workspaceId": "{{workspace}}",
                 "parameters": {
                   "region": {
                     "value": {
@@ -179,7 +179,7 @@
               },
               "typeProperties": {
                 "notebookId": "{{ingest_overture.Notebook}}",
-                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "workspaceId": "{{workspace}}",
                 "parameters": {
                   "region": {
                     "value": {
@@ -226,7 +226,7 @@
               },
               "typeProperties": {
                 "notebookId": "{{join_roads.Notebook}}",
-                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "workspaceId": "{{workspace}}",
                 "parameters": {
                   "region": {
                     "value": {
@@ -284,7 +284,7 @@
               },
               "typeProperties": {
                 "notebookId": "{{aggregate.Notebook}}",
-                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "workspaceId": "{{workspace}}",
                 "parameters": {
                   "region": {
                     "value": {
@@ -341,7 +341,7 @@
               },
               "typeProperties": {
                 "notebookId": "{{confirm.Notebook}}",
-                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "workspaceId": "{{workspace}}",
                 "parameters": {
                   "region": {
                     "value": "japan",
@@ -379,7 +379,7 @@
               },
               "typeProperties": {
                 "notebookId": "{{bases.Notebook}}",
-                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "workspaceId": "{{workspace}}",
                 "parameters": {
                   "release": {
                     "value": {
@@ -424,7 +424,7 @@
               },
               "typeProperties": {
                 "notebookId": "{{foreign.Notebook}}",
-                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "workspaceId": "{{workspace}}",
                 "parameters": {
                   "region": {
                     "value": "japan",
@@ -462,7 +462,7 @@
               },
               "typeProperties": {
                 "notebookId": "{{north.Notebook}}",
-                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "workspaceId": "{{workspace}}",
                 "parameters": {
                   "region": {
                     "value": "japan",
@@ -500,7 +500,7 @@
               },
               "typeProperties": {
                 "notebookId": "{{north.Notebook}}",
-                "workspaceId": "61b96a79-5765-43b4-8894-ae27ff1bc0c9",
+                "workspaceId": "{{workspace}}",
                 "parameters": {
                   "region": {
                     "value": "world",

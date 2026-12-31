@@ -81,5 +81,5 @@ Azure に公開されているこの地図を写しを作らずに読み、国�
 | [idea/derive/note.md](idea/derive/note.md) | 下見の記録2。日当たりか道か、外国人の多い街、北を当てる、国境 |
 | `idea/dialogue/`、`idea/attack/` | AI同士の話し合いと、AIからの批評の原文 |
 | `contest/` | ほかの応募記事の一覧(12月29日時点)と、避ける題材の一覧 |
-| `config.toml` | Fabric のワークスペースの場所 |
+| `config.toml` | Fabric のワークスペースの ID を書く所。自分の ID は、写した `config.local.toml` に書く |
 | [LICENSE](LICENSE) | コード、集計表、文書それぞれの使える条件 |

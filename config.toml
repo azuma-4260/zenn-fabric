@@ -1,4 +1,4 @@
+# Fabric のワークスペースの ID。URL の /groups/ に続く値を書く。
+# このファイルを config.local.toml という名前で写し、そちらに自分の ID を書く。config.local.toml は git に入らない
 [fabric.workspace]
-name = "zenn-fabric"
-id = "61b96a79-5765-43b4-8894-ae27ff1bc0c9"
-url = "https://app.fabric.microsoft.com/groups/61b96a79-5765-43b4-8894-ae27ff1bc0c9/list?experience=fabric-developer"
+id = "ここにワークスペースの ID"

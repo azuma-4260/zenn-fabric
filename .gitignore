@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .DS_Store
 .env*
+config.local.toml
 *.log
 
 # 取得した地図データのJSONキャッシュ（図の fig.json は残す）

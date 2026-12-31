@@ -1,8 +1,7 @@
-"""パイプラインの定義 fabric/minami.DataPipeline/pipeline-content.json を作る。ノートブックの番号は fx.py deploy が埋める"""
+"""パイプラインの定義 fabric/minami.DataPipeline/pipeline-content.json を作る。ノートブックとワークスペースの ID は fx.py deploy が埋める"""
 import json
 from pathlib import Path
 
-WS = "61b96a79-5765-43b4-8894-ae27ff1bc0c9"
 PARAMS = {
     "region": ("kagawa", "結果に付ける名前"),
     "bbox": ("133.45,34.00,134.45,34.60", "西,南,東,北。空なら全部"),
@@ -23,7 +22,7 @@ def notebook(name, book, params, after=None, **fixed):
         "name": name, "type": "TridentNotebook",
         "dependsOn": [{"activity": after, "dependencyConditions": ["Succeeded"]}] if after else [],
         "policy": {"timeout": "0.06:00:00", "retry": 0, "retryIntervalInSeconds": 60, "secureOutput": False, "secureInput": False},
-        "typeProperties": {"notebookId": "{{" + book + ".Notebook}}", "workspaceId": WS, "parameters": p, "sessionTag": "minami"},
+        "typeProperties": {"notebookId": "{{" + book + ".Notebook}}", "workspaceId": "{{workspace}}", "parameters": p, "sessionTag": "minami"},
     }
 
 

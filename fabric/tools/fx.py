@@ -1,5 +1,6 @@
 """Fabric のワークスペースを手元から動かす。認証は `fab auth login` のものを使う。
 uv run --with ms-fabric-cli python fabric/tools/fx.py 命令 ...
+ワークスペースの ID は、リポジトリ直下の config.local.toml(無ければ config.toml)から読む。
 
 deploy 名前...             fabric/名前.Notebook などを取り込む(あれば更新)。並べた順に取り込むので、
                            レポートは、使う表定義の後に書く
@@ -17,15 +18,27 @@ import os
 import re
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 import requests
 
-WS = "61b96a79-5765-43b4-8894-ae27ff1bc0c9"
-LH = "32256594-b56f-43f2-ab05-5c200f32cfc4"
+REPO = Path(__file__).parents[2]
+
+
+def workspace():
+    """ワークスペースの ID。自分用の config.local.toml があればそれを、無ければ config.toml を読む"""
+    p = next(p for p in (REPO / "config.local.toml", REPO / "config.toml") if p.exists())
+    v = tomllib.loads(p.read_text())["fabric"]["workspace"]["id"]
+    if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", v, re.I):
+        sys.exit(f"{p}: ワークスペースの ID が無い。config.toml を config.local.toml に写し、id を自分の ID に替える")
+    return v
+
+
+WS = workspace()
 API = f"https://api.fabric.microsoft.com/v1/workspaces/{WS}"
 PBI = f"https://api.powerbi.com/v1.0/myorg/groups/{WS}"
-LAKE = f"https://onelake.dfs.fabric.microsoft.com/{WS}/{LH}"
+LAKE = f"https://onelake.dfs.fabric.microsoft.com/{WS}"
 ROOT = Path(os.environ.get("FX_ROOT", Path(__file__).parents[1]))
 # 取り込める種類と、定義の書式の名前
 TYPES = {"Notebook": "fabricGitSource", "DataPipeline": None, "SemanticModel": "TMDL", "Report": "PBIR"}
@@ -50,6 +63,10 @@ def call(method, url, kind="fabric", ok=(200, 201, 202), **kw):
 
 def items():
     return {f"{i['displayName']}.{i['type']}": i["id"] for i in call("GET", f"{API}/items").json()["value"]}
+
+
+def lakehouse():
+    return items().get("minami.Lakehouse") or sys.exit("ワークスペースにレイクハウス minami が無い")
 
 
 def folder(name):
@@ -135,19 +152,20 @@ def run(name, params):
 
 def put(src, dst):
     b = Path(src).read_bytes()
-    call("PUT", f"{LAKE}/{dst}?resource=file", "onelake")
+    u = f"{LAKE}/{lakehouse()}/{dst}"
+    call("PUT", f"{u}?resource=file", "onelake")
     n = 8 << 20
     for i in range(0, len(b), n):
-        call("PATCH", f"{LAKE}/{dst}?action=append&position={i}", "onelake", data=b[i:i + n])
-    call("PATCH", f"{LAKE}/{dst}?action=flush&position={len(b)}", "onelake")
+        call("PATCH", f"{u}?action=append&position={i}", "onelake", data=b[i:i + n])
+    call("PATCH", f"{u}?action=flush&position={len(b)}", "onelake")
 
 
 def get(src, dst):
-    Path(dst).write_bytes(call("GET", f"{LAKE}/{src}", "onelake").content)
+    Path(dst).write_bytes(call("GET", f"{LAKE}/{lakehouse()}/{src}", "onelake").content)
 
 
 def ls(path):
-    u = f"https://onelake.dfs.fabric.microsoft.com/{WS}?resource=filesystem&recursive=false&directory={LH}/{path}"
+    u = f"{LAKE}?resource=filesystem&recursive=false&directory={lakehouse()}/{path}"
     for x in call("GET", u, "onelake").json()["paths"]:
         print(x.get("contentLength", "0").rjust(12), x["name"].split("/", 1)[1])
 
