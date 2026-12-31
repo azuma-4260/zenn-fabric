@@ -1,5 +1,5 @@
 /// 1行が、1つの集計範囲(region)の1区画(0.05度四方、約5km四方)。レイクハウスの cell_stats をそのまま読む。
-/// 香川県は japan、world、kagawa に重なって入っているので、region を1つに絞ってから使う。
+/// 同じ場所が、集計範囲(region)と地図(source)ごとに重なって入っている。両方を1つに絞ってから使う。
 table cell_stats
 
 	/// 南に開いた棟数
@@ -57,20 +57,26 @@ table cell_stats
 	measure '南北比の95%区間' =
 			VAR _lo = SELECTEDVALUE(cell_stats[ns_all_lo])
 			VAR _hi = SELECTEDVALUE(cell_stats[ns_all_hi])
+			VAR _n = [区画の数]
 			RETURN
-			    IF([区画の数] = 1,
-			        IF(ISBLANK(_lo) || ISBLANK(_hi), "計算できない", FORMAT(_lo, "0.00") & "〜" & FORMAT(_hi, "0.00") & "倍"),
-			        "点を1つ押すと出ます")
+			    SWITCH(TRUE(),
+			        ISBLANK(_n), BLANK(),
+			        _n > 1, "点を1つ押すと出ます",
+			        ISBLANK(_lo) || ISBLANK(_hi), "計算できない",
+			        FORMAT(_lo, "0.00") & "〜" & FORMAT(_hi, "0.00") & "倍")
 
 
 	/// 1区画を選んだときだけ、集計のときに計算した95%区間を出す
 	measure '南北比(道が東か西)の95%区間' =
 			VAR _lo = SELECTEDVALUE(cell_stats[ns_side_lo])
 			VAR _hi = SELECTEDVALUE(cell_stats[ns_side_hi])
+			VAR _n = [区画の数]
 			RETURN
-			    IF([区画の数] = 1,
-			        IF(ISBLANK(_lo) || ISBLANK(_hi), "計算できない", FORMAT(_lo, "0.00") & "〜" & FORMAT(_hi, "0.00") & "倍"),
-			        "点を1つ押すと出ます")
+			    SWITCH(TRUE(),
+			        ISBLANK(_n), BLANK(),
+			        _n > 1, "点を1つ押すと出ます",
+			        ISBLANK(_lo) || ISBLANK(_hi), "計算できない",
+			        FORMAT(_lo, "0.00") & "〜" & FORMAT(_hi, "0.00") & "倍")
 
 
 	/// 選んだ場所の名前。1区画なら、緯度と経度の範囲を出す
@@ -87,6 +93,9 @@ table cell_stats
 			        _n = 1, _country & " " & _lat & "度 " & _lon & "度",
 			        IF(ISBLANK(_country), "", _country & "の") & FORMAT(_n, "#,##0") & "区画の合計")
 
+
+	/// 集計に使った地図の版。版の違う行が混ざっていれば、そのことを出す
+	measure 地図の版 = "地図の版: " & SELECTEDVALUE(cell_stats[version], "2つ以上の版が混ざっています")
 
 	/// 地図の点の色。赤は南、青は北。濃いほど1倍から遠い
 	measure 南北比の色 =
@@ -126,6 +135,16 @@ table cell_stats
 		dataType: string
 		summarizeBy: none
 		sourceColumn: region
+
+	column source
+		dataType: string
+		summarizeBy: none
+		sourceColumn: source
+
+	column version
+		dataType: string
+		summarizeBy: none
+		sourceColumn: version
 
 	column cell_y
 		dataType: int64

@@ -1,6 +1,6 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.9.0/schema.json",
-  "name": "japan_source",
+  "name": "japan_credit",
   "position": {
     "x": 24,
     "y": 670,
@@ -19,7 +19,24 @@
               {
                 "textRuns": [
                   {
-                    "value": "建物と道路: 国土地理院 最適化ベクトルタイル(github.com/gsi-cyberjapan/optimal_bvmap、2026年11月26日版)を加工して作成。国の境目: Made with Natural Earth",
+                    "value": "出典:国土地理院ウェブサイト(",
+                    "textStyle": {
+                      "fontFamily": "Segoe UI",
+                      "fontSize": "8pt",
+                      "color": "#666666"
+                    }
+                  },
+                  {
+                    "value": "https://github.com/gsi-cyberjapan/optimal_bvmap",
+                    "textStyle": {
+                      "fontFamily": "Segoe UI",
+                      "fontSize": "8pt",
+                      "color": "#666666"
+                    },
+                    "url": "https://github.com/gsi-cyberjapan/optimal_bvmap"
+                  },
+                  {
+                    "value": ")。国土地理院 最適化ベクトルタイルを加工して作成。国の境目: Made with Natural Earth",
                     "textStyle": {
                       "fontFamily": "Segoe UI",
                       "fontSize": "8pt",
@@ -113,7 +130,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'建物と道路: 国土地理院 最適化ベクトルタイル(github.com/gsi-cyberjapan/optimal_bvmap、2026年11月26日版)を加工して作成。国の境目: Made with Natural Earth'"
+                  "Value": "'出典:国土地理院ウェブサイト(https://github.com/gsi-cyberjapan/optimal_bvmap)。国土地理院 最適化ベクトルタイルを加工して作成。国の境目: Made with Natural Earth'"
                 }
               }
             }
