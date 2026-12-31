@@ -1,7 +1,8 @@
 """Fabric のワークスペースを手元から動かす。認証は `fab auth login` のものを使う。
 uv run --with ms-fabric-cli python fabric/tools/fx.py 命令 ...
 
-deploy 名前...             fabric/名前.Notebook などを取り込む(あれば更新)
+deploy 名前...             fabric/名前.Notebook などを取り込む(あれば更新)。並べた順に取り込むので、
+                           レポートは、使う表定義の後に書く
 run 名前 [キー=値 ...]     動かして終わるまで待つ。最後に状態と秒数を出す(最大 FX_WAIT 秒、既定50)
 wait 名前 実行ID           続きを待つ
 put 手元 Files/...         レイクハウスへ置く
@@ -13,6 +14,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -22,9 +24,11 @@ import requests
 WS = "61b96a79-5765-43b4-8894-ae27ff1bc0c9"
 LH = "32256594-b56f-43f2-ab05-5c200f32cfc4"
 API = f"https://api.fabric.microsoft.com/v1/workspaces/{WS}"
+PBI = f"https://api.powerbi.com/v1.0/myorg/groups/{WS}"
 LAKE = f"https://onelake.dfs.fabric.microsoft.com/{WS}/{LH}"
 ROOT = Path(os.environ.get("FX_ROOT", Path(__file__).parents[1]))
-TYPES = {"Notebook": "notebook-content.py", "DataPipeline": "pipeline-content.json"}
+# 取り込める種類と、定義の書式の名前
+TYPES = {"Notebook": "fabricGitSource", "DataPipeline": None, "SemanticModel": "TMDL", "Report": "PBIR"}
 _tok = {}
 
 
@@ -61,21 +65,38 @@ def finish(r):
     return "Succeeded"
 
 
+def load(model):
+    """表定義にレイクハウスの表を読み込ませる。配置しただけでは、列もメジャーも問い合わせに使えない"""
+    r = call("POST", f"{PBI}/datasets/{model}/refreshes", json={"type": "full"})
+    while True:
+        time.sleep(2)
+        s = call("GET", r.headers["Location"]).json()
+        if s["status"] not in ("Unknown", "NotStarted", "InProgress"):
+            return "Succeeded" if s["status"] == "Completed" else f"{s['status']} {json.dumps(s.get('messages'), ensure_ascii=False)}"
+
+
 def deploy(names):
-    have = items()
     for n in names:
-        p = folder(n)
-        kind = p.suffix[1:]
-        body = (p / TYPES[kind]).read_text()
-        for k, v in have.items():
-            body = body.replace("{{" + k + "}}", v)
-        parts = [{"path": TYPES[kind], "payload": base64.b64encode(body.encode()).decode(), "payloadType": "InlineBase64"}]
-        d = {"definition": {"parts": parts} | ({"format": "fabricGitSource"} if kind == "Notebook" else {})}
+        p, have = folder(n), items()  # 直前に作ったものの ID も埋めるので、毎回読み直す
+        kind, ids, parts = p.suffix[1:], have | {"workspace": WS}, []
+        for f in sorted(f for f in p.rglob("*") if f.is_file() and not f.name.startswith(".")):
+            body = f.read_text()
+            for k, v in ids.items():
+                body = body.replace("{{" + k + "}}", v)
+            if lost := re.search(r"\{\{[\w.]+\}\}", body):
+                sys.exit(f"{f}: {lost[0]} がワークスペースに無い。先に取り込む")
+            parts.append({"path": f.relative_to(p).as_posix(), "payload": base64.b64encode(body.encode()).decode(), "payloadType": "InlineBase64"})
+        d = {"definition": {"parts": parts} | ({"format": TYPES[kind]} if TYPES[kind] else {})}
         if p.name in have:
             r = call("POST", f"{API}/items/{have[p.name]}/updateDefinition", json=d)
         else:
             r = call("POST", f"{API}/items", json={"displayName": n, "type": kind} | d)
-        print(p.name, finish(r))
+        end = finish(r)
+        if end == "Succeeded" and kind == "SemanticModel":
+            end = load(items()[p.name])
+        print(p.name, end)
+        if end != "Succeeded":
+            sys.exit(1)
 
 
 def wait(name, job, limit=None):
