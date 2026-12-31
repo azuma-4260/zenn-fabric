@@ -1,4 +1,4 @@
-"""fabric/results の集計表から、記事の図を fabric/figures に作る。
+"""fabric/results の集計表から、記事の図を images/minami に作る。
 uv run --with numpy --with pandas --with matplotlib python fabric/tools/figures.py [図の名前...]
 """
 import json
@@ -15,8 +15,8 @@ from matplotlib.collections import LineCollection
 from matplotlib.colors import LinearSegmentedColormap, Normalize
 
 ROOT = Path(__file__).parents[1]
-R, OUT = ROOT / "results", ROOT / "figures"
-OUT.mkdir(exist_ok=True)
+R, OUT = ROOT / "results", ROOT.parent / "images/minami"
+OUT.mkdir(parents=True, exist_ok=True)
 INK, SUB, GRID, GRAY = "#191919", "#666666", "#e4e4e4", "#b9b9b9"
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 DIV = LinearSegmentedColormap.from_list("div", ["#0e3d7e", "#257de0", "#84b9f3", "#e6e6e6", "#f5a3a0", "#dc3c3d", "#8e1b1f"])

@@ -45,6 +45,16 @@ Azure に公開されているこの地図を写しを作らずに読み、国�
 
 日程と、うまくいかないときの対応は [企画書](idea/plan/plan.md) にある。
 
+### Zenn に載せる手順
+記事の画像は `/images/minami/` を指していて、Zenn が画像を読む[リポジトリ直下の `images/`](https://zenn.dev/zenn/articles/deploy-github-images) に同じ名前で置いてある。
+
+1. `python fabric/tools/check_article.py` で、数字と画像の参照が合っていることを確かめる(必要なライブラリはファイルの先頭にある)。
+2. `article/draft.md` を `articles/記事のID.md` に移す。ID は半角の英小文字、数字、`-`、`_` で12〜50字。`check_article.py` の `ART` も同じ場所に替える。
+3. Zenn の設定でこのリポジトリと `main` を連携し、`published: false` のまま push して、Zenn の下書きで図が出ることを確かめる。
+4. 書き手が公開を決めたら、`published: true` にして push する。
+
+リポジトリを連携せず Zenn の画面で書く場合は、7枚の図を画面から載せ、記事の画像の場所を Zenn が出した URL に替える。
+
 ## 守ること
 - 記事の公開、コンテストへの応募、有料の Fabric 容量の作成や起動は、書き手の確認を取ってから行う。
 - 使うデータは規約の原文を確かめる。非商用限定、事前の相談や許可が必要なもの、スクレイピングで集めたもの、他人の個人情報は使えない。
@@ -63,9 +73,11 @@ Azure に公開されているこの地図を写しを作らずに読み、国�
 | [idea/plan/data.md](idea/plan/data.md) | データの版、規約、出典の書き方 |
 | [idea/plan/result.md](idea/plan/result.md) | **本集計の結果** |
 | [idea/plan/check/fabric.md](idea/plan/check/fabric.md) | 試用版の容量、読み方、手元との照合の記録 |
-| [fabric/](fabric/README.md) | **Fabric で動かすもの**と再現の手順、集計表、図 |
+| [fabric/](fabric/README.md) | **Fabric で動かすもの**と再現の手順、集計表 |
+| [images/minami/](images/minami) | 記事の図。[figures.py](fabric/tools/figures.py) が作る |
 | [idea/note.md](idea/note.md) | 下見の記録1。本筋、世界の町、米軍基地 |
 | [idea/derive/note.md](idea/derive/note.md) | 下見の記録2。日当たりか道か、外国人の多い街、北を当てる、国境 |
 | `idea/dialogue/`、`idea/attack/` | AI同士の話し合いと、AIからの批評の原文 |
 | `contest/` | ほかの応募記事の一覧(12月29日時点)と、避ける題材の一覧 |
 | `config.toml` | Fabric のワークスペースの場所 |
+| [LICENSE](LICENSE) | コード、集計表、文書それぞれの使える条件 |
