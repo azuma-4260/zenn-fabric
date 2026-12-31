@@ -9,6 +9,7 @@
 | Overture Maps の道路 | 最寄りの道の方角 | 同じ版、`theme=transportation/type=segment`(`sources[0].dataset = 'OpenStreetMap'`) | [ODbL](https://docs.overturemaps.org/attribution/) | 使える |
 | 国土地理院 最適化ベクトルタイル | 日本の中の測定 | [`optimal_bvmap-v1.pmtiles`](https://github.com/gsi-cyberjapan/optimal_bvmap)。16,900,460,966バイト、最終更新 2026年11月26日、ETag `8f362ed1d08130b73c6936bc72d0fc76-2015` | [国土地理院コンテンツ利用規約(PDL1.0)](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html) | 使える(公式ページの「地理院タイル」) |
 | OpenStreetMap の施設の輪郭 | 米軍基地と自衛隊の施設の中と外を分ける | Overture の同じ版 `2026-12-16.0`、`theme=base/type=land_use`(`subtype=military`、`sources[0].dataset = 'OpenStreetMap'`)。別には取得していない | [ODbL](https://docs.overturemaps.org/attribution/) | 使える |
+| Overture Maps の国境の線 | 国境の両側の比較 | 同じ版、`theme=divisions/type=division_boundary`(`subtype=country`、`class=land`)。国の名前は `type=division` | [ODbL](https://docs.overturemaps.org/attribution/) | 使える |
 | 2020年国勢調査 500mメッシュ | 外国人の多い地域を決める | e-Stat 統計地理情報システム、統計表 `T001101` | [e-Stat 利用規約](https://www.e-stat.go.jp/terms-of-use) | 使える |
 | 市区町村別メッシュ・コード一覧 | 外国人の多い地域と、同じ市区町村の相手を選ぶ | 総務省統計局、令和2年10月1日現在。[公開ページ](https://www.stat.go.jp/data/mesh/m_itiran.html) | [統計局の利用ルール(PDL1.0 に準拠)](https://www.stat.go.jp/info/riyou.html) | 使える |
 | Natural Earth の国の境目と海岸線 | 区画がどの国かを決める。地図の図に線を引く | v5.1.2([GitHub の置き場](https://github.com/nvkelso/natural-earth-vector))。国の境目は `ne_10m_admin_0_countries_jpn`(日本の立場の版)、海岸線は `ne_50m_coastline` | [パブリックドメイン](https://www.naturalearthdata.com/about/terms-of-use/) | 使える |
@@ -17,6 +18,7 @@
 - **Overture の公開期間は最長60日**([公式の説明](https://docs.overturemaps.org/release-calendar/))。使う版は、おおむね2027年2月中旬に公開の置き場から消える。次の版は2027年1月20日の予定で、応募の締切より後になる。記事には「版の番号を新しいものに替えて動かす」と書き、この版の集計表は自分で公開する。
 - 国土地理院のファイルは同じ名前のまま更新される。ETag が変わったら別の版として扱う。
 - **Overture の `sources` 確認(2026-12-16.0)**: `transportation/segment`(`subtype = 'road'`、対象6種)の全世界を調べたところ、OpenStreetMap が 202,656,449件、TomTom が 322,328件(0.16%)、複数ソース混在が 0件だった。`base/land_use`(`subtype = 'military'`、日本の範囲)は 5,924件すべてが OpenStreetMap のみだった。TomTom 由来を含めないよう、`ingest_overture` に加えて `join_roads`・`bases`・`local_run.py`・`probe_overture` も `sources[0].dataset = 'OpenStreetMap'` で絞る形にそろえた。
+- **国境の線の `sources` 確認(2026-12-16.0)**: `divisions` には geoBoundaries など、OpenStreetMap ではない出典(CC BY 4.0)のデータも入りうる。陸の国境374本はすべて OpenStreetMap だけだった。このうち47本は争いのある国境で、比較から外す。
 
 ## 2. 記事と図に書く出典
 記事の末尾に全部を書き、地図の図には、その図で使ったものを図の中か説明に書く。
