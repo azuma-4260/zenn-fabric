@@ -1,9 +1,9 @@
 """自衛隊の施設の中に、比べられる建物が何棟あるか。向きは数えない(見ない)"""
-import json,urllib.request,urllib.parse,gzip,math,sys,collections
+import pathlib,json,urllib.request,urllib.parse,gzip,math,sys,collections
 from concurrent.futures import ThreadPoolExecutor
 import mapbox_vector_tile as mvt
 from pmtiles.tile import zxy_to_tileid
-sys.path.insert(0,'/Users/miura_azuma/zenn-fabric/idea/peek2'); import notch
+PEEK2=pathlib.Path(__file__).resolve().parents[2]/'peek2'; sys.path.insert(0,str(PEEK2)); import notch
 q='''[out:json][timeout:45];area["ISO3166-1"="JP"][admin_level=2]->.a;(way[landuse=military][name~"自衛隊|駐屯地|分屯|航空基地|官舎|宿舎"](area.a);relation[landuse=military][name~"自衛隊|駐屯地|分屯|航空基地"](area.a);way[military][name~"自衛隊|駐屯地|分屯"](area.a););out geom;'''
 j=None
 for u in ('https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'):
@@ -40,7 +40,7 @@ def g(k):
     except Exception: return k,None
 C=collections.Counter(); C2=collections.Counter(); al=0
 # notch の広さの上限だけを変えて数える
-src=open('/Users/miura_azuma/zenn-fabric/idea/peek2/notch.py').read(); M={}; exec(src.replace('<=300','<=1000'),M)
+src=(PEEK2/'notch.py').read_text(); M={}; exec(src.replace('<=300','<=1000'),M)
 with ThreadPoolExecutor(8) as p:
     for (x,y),b in p.map(g,need):
         if not b: continue

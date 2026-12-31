@@ -2,10 +2,10 @@
 日本 松本           9757棟 北東20% 北西19% 南東32% 南西30%  指標0.96 (0.89〜1.05) 傾き+0.97 傾き−0.98
 日本 宮崎           7885棟 北東19% 北西18% 南東36% 南西27%  指標0.79 (0.72〜0.87) 傾き+0.83 傾き−0.78
 Traceback (most recent call last):
-  File "/Users/miura_azuma/zenn-fabric/idea-d/kimon/kimon.py", line 36, in <module>
+  File "idea-d/kimon/kimon.py", line 36, in <module>
     H=[h for h in map(corner,polys(json.load(open(f)),*yard.T[n])) if h]
                   ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/miura_azuma/zenn-fabric/idea-d/kimon/kimon.py", line 18, in corner
+  File "idea-d/kimon/kimon.py", line 18, in corner
     f=A/b[0]; t=b[1]
         ~^^^
 TypeError: 'NoneType' object is not subscriptable

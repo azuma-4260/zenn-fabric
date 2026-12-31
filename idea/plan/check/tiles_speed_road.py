@@ -1,9 +1,9 @@
 """全国の無作為な600枚で、欠けの向きと最寄りの道の向きまで測る時間を出す。境界に触れる輪郭も数える"""
-import json,random,time,gzip,urllib.request,sys,math,collections
+import pathlib,json,random,time,gzip,urllib.request,sys,math,collections
 from concurrent.futures import ThreadPoolExecutor
 import mapbox_vector_tile as mvt
 from pmtiles.tile import tileid_to_zxy
-sys.path.insert(0,'/Users/miura_azuma/zenn-fabric/idea/peek2'); import notch,yard
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]/'peek2')); import notch,yard
 U='https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pmtiles'
 z=json.load(open('z16.json')); o=json.load(open('h.json'))['off']; random.seed(2); T=random.sample(z,600)
 def g(e):
