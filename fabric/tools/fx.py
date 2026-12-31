@@ -56,30 +56,37 @@ def folder(name):
     return next(p for p in ROOT.glob(f"{name}.*") if p.suffix[1:] in TYPES)
 
 
-def finish(r):
-    while r.status_code == 202:
+def poll(url, busy, limit=300):
+    """状態が busy のどれでもなくなるまで待って返す"""
+    end = time.time() + limit
+    while True:
         time.sleep(1.5)
-        s = call("GET", r.headers["Location"]).json()
-        if s.get("status") in ("Succeeded", "Failed"):
-            return s["status"] + (" " + json.dumps(s.get("error"), ensure_ascii=False) if s["status"] == "Failed" else "")
-    return "Succeeded"
+        s = call("GET", url).json()
+        if s.get("status") not in busy:
+            return s
+        if time.time() > end:
+            sys.exit(f"{limit}秒待っても終わらない: {s['status']}")
+
+
+def finish(r):
+    if r.status_code != 202:
+        return "Succeeded"
+    s = poll(r.headers["Location"], ("NotStarted", "Running"))
+    return s["status"] if s.get("status") == "Succeeded" else f"{s.get('status')} {json.dumps(s.get('error'), ensure_ascii=False)}"
 
 
 def load(model):
     """表定義にレイクハウスの表を読み込ませる。配置しただけでは、列もメジャーも問い合わせに使えない"""
     r = call("POST", f"{PBI}/datasets/{model}/refreshes", json={"type": "full"})
-    while True:
-        time.sleep(2)
-        s = call("GET", r.headers["Location"]).json()
-        if s["status"] not in ("Unknown", "NotStarted", "InProgress"):
-            return "Succeeded" if s["status"] == "Completed" else f"{s['status']} {json.dumps(s.get('messages'), ensure_ascii=False)}"
+    s = poll(r.headers["Location"], ("Unknown", "NotStarted", "InProgress"))
+    return "Succeeded" if s.get("status") == "Completed" else f"{s.get('status')} {json.dumps(s.get('messages'), ensure_ascii=False)}"
 
 
 def deploy(names):
     for n in names:
         p, have = folder(n), items()  # 直前に作ったものの ID も埋めるので、毎回読み直す
         kind, ids, parts = p.suffix[1:], have | {"workspace": WS}, []
-        for f in sorted(f for f in p.rglob("*") if f.is_file() and not f.name.startswith(".")):
+        for f in sorted(f for f in p.rglob("*") if f.is_file() and not any(k[0] in "._" for k in f.relative_to(p).parts)):
             body = f.read_text()
             for k, v in ids.items():
                 body = body.replace("{{" + k + "}}", v)
