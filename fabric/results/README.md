@@ -1,6 +1,6 @@
 # 集計表
 
-[summarize.py](../tools/summarize.py) が作る。何を数えたかは [method.md](../../idea/plan/method.md) にある。区画別の表は南か北に開いた建物が400棟以上ある区画だけを使う。まとめの表(`*_group.csv`)の「全部」行は400棟未満の区画も含めた合計で、世界集計(`world_group.csv`)では400棟未満の区画で道の結び付けを省いているため、道を使わない `ns_all` と `ew_all` だけを載せている。
+[summarize.py](../tools/summarize.py) が作る。何を数えたかは [method.md](../../idea/plan/method.md) にある。区画別の表は、香川県の `kagawa_counts.csv` を除いて、南か北に開いた建物が400棟以上ある区画だけを使う。まとめの表(`*_group.csv`)の「全部」行は400棟未満の区画も含めた合計で、世界集計(`world_group.csv`)では400棟未満の区画で道の結び付けを省いているため、道を使わない `ns_all` と `ew_all` だけを載せている。
 
 | フォルダ | 元の地図 | 使うときの条件 |
 |---|---|---|
@@ -8,6 +8,19 @@
 | `overture/` | Overture Maps `2026-12-16.0` のうち、元が OpenStreetMap の建物と道路、施設の輪郭 | © OpenStreetMap contributors, Overture Maps Foundation。[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で公開する。`japan_bases*.csv` の建物は国土地理院 |
 
 国の境目は Natural Earth(日本の立場の版、v5.1.2)。
+
+空欄は、分母が0棟などの理由で値を計算できないことを表す。
+
+## 香川県の正解(`kagawa_*.csv`)
+
+[動かす手順](../README.md)で最初に試す範囲(東経133.45〜134.45度、北緯34.00〜34.60度)を、新しい Fabric のワークスペースで動かした結果。自分で動かした結果と比べるために使う。
+
+| 表 | 中身 |
+|---|---|
+| `kagawa_group.csv` | 範囲全体の比と95%区間。列は `*_group.csv` と同じ |
+| `kagawa_counts.csv` | 区画別の棟数。列は下の `*_counts.csv` と同じ。400棟に満たない区画も含む |
+
+2つの地図の `kagawa_counts.csv` の棟数を合計すると、458,883棟になる。記事で、手元の計算と食い違いが0だったと書いた棟数に当たる。
 
 ## 区画別の棟数(`*_counts.csv`)
 
@@ -49,5 +62,6 @@ OpenStreetMap の地図で、区画ごとに、欠けのある家を無作為に
 | `to_road` / `from_road` | 道の側 / 道の反対側に開いた家の割合 |
 | `_lo` `_hi` | 95%区間 |
 | `_n` | 比に使った棟数 |
+| `drop_one_min` / `drop_one_max` | 施設を1つずつ抜いたときの比の最小と最大。施設の中(`in`)だけで計算し、周り(`out`)は空欄 |
 | `_median` | 区画ごとの値の中央値 |
 | `notched` | 欠けのある建物 ÷ 40〜300㎡の建物 |
