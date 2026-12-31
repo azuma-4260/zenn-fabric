@@ -31,6 +31,7 @@ flowchart LR
 | `bases` | 米軍基地と自衛隊の施設の中と外を比べる |
 | `foreign` | 外国人の多い地域を、同じ市区町村のほかの地域と比べる |
 | `north` | 家の形だけで北を当てる |
+| `borders` | 陸の国境の両側を比べる。パイプラインには入れておらず、全世界の集計の後に1本で動かす |
 | `lookup` | 緯度と経度を入れると、その場所の南北比、道の影響を除いた南北比、道の力を答える |
 | `minami_cells` | Power BI の表定義(セマンティックモデル)。`cell_stats` を Direct Lake で直接読み、画面に出す比を棟数から計算する |
 | `minami_map` | Power BI の画面(レポート)。世界地図か日本地図から場所を選ぶと、その場所の値が出る |
@@ -133,6 +134,18 @@ uv run --with ms-fabric-cli --with pandas python fabric/tools/check_map.py
 - 画面の文や並びを変えるときは、`minami_map.Report/` ではなく [make_report.py](tools/make_report.py) を直し、`python3 fabric/tools/make_report.py` で作り直してから取り込む。
 - `check_map.py` は、画面と同じ絞り込みで表定義に問い合わせ、公開した集計表と合うかを確かめる。地図の版が違えば、値も変わる。
 - 画面は Fabric のワークスペースで `minami_map` を開く。何が見えるかと、ほかの人が見るための条件は「[Power BI の画面](#power-bi-の画面)」に書いた。
+
+### 国境の両側を比べる
+
+全世界の集計が `Completed` になった後に動かす。`borders` は全世界の表を読むだけで、ほかの表は書き換えない。試用版の F4 では約2分かかった。
+
+```sh
+uv run --with ms-fabric-cli python fabric/tools/fx.py deploy borders
+FX_WAIT=1500 uv run --with ms-fabric-cli python fabric/tools/fx.py run borders release=2026-12-16.0
+```
+
+結果は `Files/export/` の `world_overture_borders.csv`(組ごと)、`world_overture_borders_summary.csv`(まとめ)、`world_overture_borders_counts.csv`(棟数)に出る。
+
 
 ### 実行の続きを待つ
 
