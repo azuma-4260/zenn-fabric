@@ -145,7 +145,7 @@ def world():
     few = d.ns_side_n < 400
     fig = plt.figure(figsize=(11, 6.3))
     head(fig, "南に開く家が多いのは、日本だけではない。南半球の中緯度では北に開く",
-         f"最寄りの道が東か西にある家だけで数えた南北比。{len(d):,}区画。白い所は、OpenStreetMap に建物が十分に描かれていない\n薄い色は、道が東か西にある家が400棟に満たない区画(全体の{few.mean():.0%})。1区画ごとの値は不確かなので、広い範囲の傾向を見る", f"{OSM}\n海岸線: Made with Natural Earth", 0.975)
+         f"最寄りの道が東か西にある家だけで数えた南北比。{len(d):,}区画。白い所は、OpenStreetMap に建物が十分に描かれていない\n薄い色は、そのうち南か北に開いた家が400棟に満たない区画(全体の{few.mean():.0%})。1区画ごとの値は不確かなので、広い範囲の傾向を見る", f"{OSM}\n海岸線: Made with Natural Earth", 0.975)
     norm = scale(fig, [0.05, 0.3, 0.2, 0.018], "南に開いた家 ÷ 北に開いた家")
     ax = fig.add_axes([0, 0.06, 1, 0.8], zorder=-1)
     ax.add_collection(coast())
