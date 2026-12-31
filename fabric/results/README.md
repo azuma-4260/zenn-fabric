@@ -5,9 +5,9 @@
 | フォルダ | 元の地図 | 使うときの条件 |
 |---|---|---|
 | `gsi/` | 国土地理院 最適化ベクトルタイル(ETag `8f362ed1d08130b73c6936bc72d0fc76-2015`)を加工して作成。`japan_foreign.csv` は「令和2年国勢調査 地域メッシュ統計」と[「市区町村別メッシュ・コード一覧」](https://www.stat.go.jp/data/mesh/m_itiran.html)(どちらも総務省統計局)も加工して作成 | 出典と、加工して作成したことを書けば、自由に使える。出典:国土地理院ウェブサイト(https://github.com/gsi-cyberjapan/optimal_bvmap)。`japan_foreign.csv` では、「令和2年国勢調査 地域メッシュ統計」(総務省統計局、[e-Stat](https://www.e-stat.go.jp/))と「市区町村別メッシュ・コード一覧」(総務省統計局)も書く |
-| `overture/` | Overture Maps `2026-12-16.0` のうち、元が OpenStreetMap の建物と道路、施設の輪郭 | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Overture Maps Foundation。[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で公開する。`japan_bases*.csv` の建物は、国土地理院のデータを加工して作成したものなので、上の行の国土地理院の出典も書く |
+| `overture/` | Overture Maps `2026-12-16.0` のうち、元が OpenStreetMap の建物と道路、施設の輪郭、国境の線 | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Overture Maps Foundation。[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で公開する。`japan_bases*.csv` の建物は、国土地理院のデータを加工して作成したものなので、上の行の国土地理院の出典も書く |
 
-国の境目は Natural Earth(日本の立場の版、v5.1.2)。
+区画がどの国かは、Natural Earth の国の境目(日本の立場の版、v5.1.2)で決めた。国境の両側の表(`world_borders*.csv`)だけは、Overture の国境の線で決めた。
 
 空欄は、値を計算できないことを表す。比べる棟数のどちらかが0棟のときや、1区画しか無くて区間を出せないときのほか、区画を選び直すと分母が0棟になることが多く、区間の端が決まらないときも空欄にする。
 
@@ -63,9 +63,9 @@ OpenStreetMap の地図で、区画ごとに、欠けのある家を無作為に
 | `measure` | `ns` は南北比(道が東か西の家)、`ew` は東西比(道が北か南の家)、`pull` は道の力 |
 | `places` | 両側に建物がある0.25度のまとまりの数 |
 | `ratio_a` `ratio_b` | それぞれの側の比 |
-| `diff` `lo` `hi` | 同じまとまりどうしで比べた「`a` の比 ÷ `b` の比」と95%区間。`ratio_a` ÷ `ratio_b` とは一致しない(道の力だけは一致する)。まとまりが5か所に満たない組の区間は空欄 |
-| `notched_a` `notched_b` | 欠けのある建物の割合。片側だけに収まる区画が無ければ空欄 |
-| `deep_a` `deep_b` | 国の奥(国境から20km以内の建物を含まない区画)の南北比 |
+| `diff` `lo` `hi` | 同じまとまりどうしで比べた「`a` の比 ÷ `b` の比」と95%区間。道の力も、4つの道の方角ごとに同じ計算をしてまとめる。`ratio_a` ÷ `ratio_b` とは一致しない。まとまりが5か所に満たない組の区間は空欄 |
+| `notched_a` `notched_b` | 国境から10km以内の、欠けのある建物の割合。`border20` の行にも同じ値が入る。片側だけに収まる区画が無ければ空欄 |
+| `deep_a` `deep_b` | 国の奥(国境から20km以内の建物を含まない区画)の南北比。ここの国分けは Natural Earth |
 | `median` `lo` `hi`(まとめ) | 組ごとの差が1倍から離れている大きさ(向きは問わない)の中央値と、組を選び直した95%区間 |
 | `off_one` / `with_interval` | 95%区間が1倍を外れた組 / 区間を出せた組 |
 | `beyond_noise` | 偶然のばらつきの分を引いた、組ごとの差の標準偏差(倍)。区間を出せた組だけで計算 |
