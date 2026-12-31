@@ -147,7 +147,7 @@ FX_WAIT=1800 uv run --with ms-fabric-cli python fabric/tools/fx.py wait minami "
 
 ## Power BI の画面
 
-![世界地図のページ。右に、選んだ場所の南北比、95%区間、数えた家の数が並ぶ](../images/power-bi/world.png)
+![世界地図のページ。右に、選んだ場所の南北比、95%区間、数えた家の数が並ぶ](../images/minami/7_power_bi.png)
 
 ![日本地図のページ](../images/power-bi/japan.png)
 

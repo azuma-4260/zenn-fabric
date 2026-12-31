@@ -253,6 +253,7 @@ WANT = {
         f"北緯30〜35度では使った家の{from_us['N30']}、35〜40度では{from_us['N35']}が", f"アメリカを除くと{no_us['N30']}と{no_us['N35']}に", f"南緯35〜40度では、{from_anz}が", f"日本では{no_road_jp}、表と同じ緯度のほかの国では{no_road_bands}が", f"南か北に開いた家は、{few}の区画で400棟に",
         f"**{kagawa_n}で食い違いは0**", looked_up("35.0116", "135.7681"), f"全国の{x(g.ratio['ns_all'])}ほどは",
         *(f"| {name} | {b}{RUNS[k][0]}{b} | {RUNS[k][1]} |" for k, name, b in (("香川県", "香川県(2つの地図)", ""), ("日本全国", "日本全国(国土地理院)", ""), ("全世界", "全世界(OpenStreetMap)", "**"))), f"Spark が読んだ量は{RUNS['全世界'][1]}で",
+        f"描かれるのは、{len(wc):,}区画のうち1万点だけです",
         f"ハンガリーが{x(HU.ns_side)}で一番高く、韓国は{x(KR.ns_side)}、日本は{x(JP.ns_side)}です", f"日本は{rank}番目ですが", f"イギリスの{x(big.street_ns['GBR'])}(南北の家)や{x(big.street_ew['GBR'])}(東西の家)",
     ],
     TOP: [
