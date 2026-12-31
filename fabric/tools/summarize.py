@@ -1,6 +1,7 @@
 """Fabric が書き出した Files/export/*.csv から、記事に使う軽い集計表を fabric/results に作る。
 uv run --with numpy --with pandas --with pyarrow --with scipy python fabric/tools/summarize.py 書き出した CSV のフォルダ
 """
+import ast
 import runpy
 import sys
 from pathlib import Path
@@ -14,6 +15,17 @@ src = Path(sys.argv[1])
 C = lib["COUNTS"]
 KEEP = ["cell_y", "cell_x", "lat", "lon", "country", "country_ja", "lat_band", "n_all", "n_house", "notched", "ns_all", "ns_all_lo", "ns_all_hi", "ns_all_n",
         "ew_all", "ns_side", "ns_side_lo", "ns_side_hi", "ns_side_n", "sun", "sun_lo", "sun_hi", "street", "street_lo", "street_hi"]
+nb = (ROOT / "confirm.Notebook/notebook-content.py").read_text()
+at = nb.index("PILOT = [")
+PILOT = ast.literal_eval(nb[at + 8:nb.index("\n]", at) + 2])
+
+
+def in_pilot(c):
+    """当初の下見に重なる区画なら 1。confirm ノートブックと同じ式"""
+    seen, k = np.zeros(len(c), bool), lib["CELL"]
+    for _, _, w, s, e, n in PILOT:
+        seen |= ((c.cell_x < e * k) & (c.cell_x + 1 > w * k) & (c.cell_y < n * k) & (c.cell_y + 1 > s * k)).to_numpy()
+    return seen.astype(int)
 
 
 def pull(c, times=2000):
@@ -46,10 +58,16 @@ def table(c, by):
     return pd.DataFrame(rows)
 
 
+def short(v):
+    """有効数字4桁。丸めたために1倍ちょうどになる値は、1倍より上か下かが分かるように丸めない"""
+    s = f"{v:.4g}"
+    return str(float(v)) if float(s) == 1 != v else s
+
+
 def write(d, *path):
     p = ROOT.joinpath("results", *path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    d.to_csv(p, index=False, float_format="%.4g" if len(d) > 1000 else "%.7g")
+    d.to_csv(p, index=False, float_format=short if len(d) > 1000 else "%.7g")
     print(p.relative_to(ROOT), len(d), f"{p.stat().st_size / 1e6:.2f}MB")
 
 
@@ -60,6 +78,7 @@ for region, source in (("japan", "gsi"), ("world", "overture")):
     k = c[KEEP].copy()
     k[["lat", "lon"]] = k[["lat", "lon"]].astype(str)
     write(k, source, f"{region}_cells.csv")
+    write(c[["cell_y", "cell_x"]].assign(pilot=in_pilot(c)).join(c[C]), source, f"{region}_counts.csv")
     write(pd.read_csv(src / f"{region}_{source}_group.csv"), source, f"{region}_group.csv")
     c["place"] = np.where(c.country == "JPN", "日本", "ほか")
     write(table(c, ["lat_band", "place"]), source, f"{region}_latitude.csv")
@@ -72,6 +91,8 @@ for region, source in (("japan", "gsi"), ("world", "overture")):
     f = src / f"{region}_{source}_north.csv"
     if f.exists():
         n = pd.read_csv(f)
+        if region == "world":
+            write(n[n.n == 300].groupby(["country", "country_ja"]).agg(cells=("south", "size"), south_median=("south", "median"), sunny_median=("sunny", "median")).reset_index().sort_values("cells", ascending=False, kind="stable"), source, "world_north_countries.csv")
         n["place"] = np.where(n.country == "JPN", "日本", np.where(n.cell_y >= 0, "海外の北半球", "海外の南半球"))
         q = lambda p: lambda s: s.quantile(p)
         write(n.groupby(["place", "n"]).agg(cells=("south", "size"), short=("south", lambda s: s.isna().sum()), south_median=("south", "median"), south_q25=("south", q(.25)), south_q75=("south", q(.75)),

@@ -139,10 +139,10 @@ Fabric の `aggregate` ノートブックは、建物が開いた方角と最寄
 | 命令 | 作るもの |
 |---|---|
 | `fx.py get Files/export/名前.csv 手元/名前.csv` | Fabric が書き出した CSV の写し |
-| `summarize.py 手元のフォルダ` | `*_cells.csv` から国別・緯度別の集計表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる |
+| `summarize.py 手元のフォルダ` | `*_cells.csv` から、国別・緯度別の集計表と、開いた方角と道の方角ごとの棟数の表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる。世界の300軒の正答率は、国別にもまとめる |
 | `figures.py` | [results/](results/README.md) の集計表から `figures/` の図を作る |
 | `check_article.py` | [記事の下書き](../article/draft.md) と [README.md](../README.md) の数字、[結果](../idea/plan/result.md) の主な数字が、集計表と合っているかの確認。記事と README.md は、照合していない数字が残っていても失敗する |
 
 国別・緯度別の集計では、`summarize.py` が道の側と反対側に開いた家の割合（`to_road`、`from_road`）と、南北と東西それぞれの道の力（`street_ns`、`street_ew`）も計算する。
 
-記事に載せた国別の北当ては、書き出した `world_overture_north.csv` から `n = 300` の行を選び、国コード（`country`）ごとに正答率（`south`）の中央値を求めた。
+国別の北当て（`world_north_countries.csv`）は、書き出した `world_overture_north.csv` から `n = 300` の行を選び、国コード（`country`）ごとに、正答率（`south` と `sunny`）の中央値を求めた。
