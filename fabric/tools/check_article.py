@@ -100,40 +100,47 @@ def bad_counts(name, counts, cells, confirm):
         have = (a > 0) & (b > 0)
         off = have != cells[k].notna().to_numpy()
         # 区画別の表は有効数字4桁なので、丸めの分だけは違ってよい
-        off[have] |= abs(a[have] / b[have] / cells[k].to_numpy()[have] - 1) > 5.1e-4
+        off[have] |= ~(abs(a[have] / b[have] / cells[k].to_numpy()[have] - 1) <= 5.1e-4)
         if off.any():
             out.append(f"{name}: {k} が区画別の表と違う区画が{off.sum()}")
     for pilot, part in ((0, "下見に使っていない"), (1, "下見に重なる")):
         d = confirm[confirm.part == part].set_index("name")
         for k, v in r.items():
             a, b = (int(s[counts.pilot == pilot].sum()) for s in v)
-            if a + b != d.n[k] or abs(a / b / d.ratio[k] - 1) > 1e-6:
+            if a + b != d.n[k] or not abs(a / b / d.ratio[k] - 1) <= 1e-6:
                 out.append(f"{name}: 「{part}」の {k} が confirm の表と違う")
     return out
 
 
 def bad_kagawa(name, counts, group, public):
     """香川県の正解の表が、全国・全世界の表と、まとめの比に合わない所を返す"""
-    counts, out = counts.set_index(["cell_y", "cell_x"]), []
-    box = public.query("2669 <= cell_x <= 2688 and 680 <= cell_y <= 691")
+    counts, out = counts.set_index(["cell_y", "cell_x"]).sort_index(), []
+    box = public.query("2669 <= cell_x <= 2688 and 680 <= cell_y <= 691").sort_index()
     enough = counts[counts[[f"{side}_{r}" for side in "SN" for r in "ENWSX"]].sum(axis=1) >= 400]
     if not enough.equals(box):
         out.append(f"{name}: 400棟以上の区画の棟数が、全国・全世界の表と違う")
     for used, t in (("400棟以上", enough), ("全部", counts)):
         d = group[group.cells_used == used].set_index("name")
-        for k, v in ratios(t).items():
-            a, b = (int(s.sum()) for s in v)
-            if a + b != d.n[k] or abs(a / b / d.ratio[k] - 1) > 1e-6:
+        total = {k: [int(s.sum()) for s in v] for k, v in ratios(t).items()}
+        want = {k: (a / b, a + b) for k, (a, b) in total.items()}
+        (north, n_n), (south, n_s) = want["ns_n"], want["ns_s"]
+        want |= {"sun": ((north * south) ** 0.5, n_n + n_s), "street": ((south / north) ** 0.5, n_n + n_s)}
+        for k, (ratio, houses) in want.items():
+            r = d.loc[k]
+            if houses != r.n or not abs(ratio / r.ratio - 1) <= 1e-6 or not r.lo <= r.ratio <= r.hi:
                 out.append(f"{name}: 「{used}」の {k} がまとめの表と違う")
     return out
 
 
 def bad_images(text):
-    """記事が参照する画像と、images/minami に置いた画像の食い違いを返す。形式と大きさの上限は Zenn の決まり"""
-    used = set(re.findall(r"!\[[^\]]*\]\(([^)\s]+)\)", text))
+    """記事が参照する画像と、images/minami に置いた画像の食い違いを返す。大きさの上限は Zenn の決まり。
+    図を Zenn の画面から載せて、リポジトリの画像を1枚も参照しない記事では調べない"""
+    used = set(re.findall(r"!\[[^\]]*\]\((/[^)\s]+)\)", text))
+    if not used:
+        return []
     have = {f"/{f.relative_to(ROOT)}": f for f in (ROOT / "images/minami").iterdir()}
     out = [f"{ART}: 画像が無い「{k}」" for k in sorted(used - have.keys())] + [f"images/minami: 記事が使っていない「{k}」" for k in sorted(have.keys() - used)]
-    return out + [f"images/minami: Zenn に載せられない「{k}」" for k, f in have.items() if f.suffix not in (".png", ".jpg", ".jpeg", ".gif", ".webp") or f.stat().st_size > 3e6]
+    return out + [f"images/minami: Zenn に載せられない「{k}」" for k, f in have.items() if not f.read_bytes().startswith(b"\x89PNG") or f.stat().st_size > 3e6]
 
 
 def ci_country(r, name):
@@ -288,7 +295,7 @@ NUMBER = re.compile(r"\d[\d,.]*(?:倍|%|億棟|万棟|区画|軒|度|番目|か�
 bad = bad_counts("japan_counts.csv", gsi_counts, jp, pd.read_csv(R / "gsi/japan_confirm.csv")) + bad_counts("world_counts.csv", osm_counts, wc, pd.read_csv(R / "overture/world_confirm.csv"))
 for k, public in (("gsi", gsi_counts), ("overture", osm_counts)):
     bad += bad_kagawa(f"{k}/kagawa_counts.csv", kagawa_counts[k], kagawa_group[k], public)
-bad += [f"{t.relative_to(R)}: inf がある" for t in sorted(R.rglob("*.csv")) if re.search(r"(?m)(^|,)-?inf(,|$)", t.read_text())]
+bad += [f"{t.relative_to(R)}: inf がある" for t in sorted(R.rglob("*.csv")) if np.isinf(pd.read_csv(t).select_dtypes("number")).any(axis=None)]
 bad += bad_images(DOCS[ART])
 if not nc.cells.sort_index().equals(w.cells.sort_index()):
     bad.append("world_north_countries.csv: 国ごとの区画の数が world_countries.csv と違う")

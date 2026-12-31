@@ -86,7 +86,7 @@ FX_WAIT=900 uv run --with ms-fabric-cli python fabric/tools/fx.py run lookup lat
 | 国土地理院 | 1.50倍(1.40〜1.60) | 5,720棟 |
 | OpenStreetMap | 1.00倍(0.86〜1.17) | 1,211棟 |
 
-範囲全体の正解は、[国土地理院](results/gsi/kagawa_group.csv)と [OpenStreetMap](results/overture/kagawa_group.csv) の `kagawa_group.csv` にある。Fabric が書き出した表を次の命令で取り、`cells_used` と `name` が同じ行の `n` と `ratio` を比べる。国土地理院の地図は同じ場所のまま更新され、Overture の古い版は公開が終わるので、版が違えば値も変わる。
+範囲全体の答え合わせには、[国土地理院](results/gsi/kagawa_group.csv)と [OpenStreetMap](results/overture/kagawa_group.csv) の `kagawa_group.csv` を使う。Fabric が書き出した表を次の命令で取り、`cells_used` と `name` が同じ行の `n` と `ratio` を比べる。国土地理院の地図は同じ場所のまま更新され、Overture の古い版は公開が終わるので、版が違えば値も変わる。
 
 ```sh
 uv run --with ms-fabric-cli python fabric/tools/fx.py get Files/export/kagawa_gsi_group.csv kagawa_gsi_group.csv

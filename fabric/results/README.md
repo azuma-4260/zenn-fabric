@@ -5,22 +5,22 @@
 | フォルダ | 元の地図 | 使うときの条件 |
 |---|---|---|
 | `gsi/` | 国土地理院 最適化ベクトルタイル(ETag `8f362ed1d08130b73c6936bc72d0fc76-2015`)を加工して作成。`japan_foreign.csv` は「令和2年国勢調査 地域メッシュ統計」と[「市区町村別メッシュ・コード一覧」](https://www.stat.go.jp/data/mesh/m_itiran.html)(どちらも総務省統計局)も加工して作成 | 出典:国土地理院ウェブサイト(https://github.com/gsi-cyberjapan/optimal_bvmap)、政府統計の総合窓口(e-Stat)(https://www.e-stat.go.jp/) |
-| `overture/` | Overture Maps `2026-12-16.0` のうち、元が OpenStreetMap の建物と道路、施設の輪郭 | © OpenStreetMap contributors, Overture Maps Foundation。[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で公開する。`japan_bases*.csv` の建物は国土地理院 |
+| `overture/` | Overture Maps `2026-12-16.0` のうち、元が OpenStreetMap の建物と道路、施設の輪郭 | © OpenStreetMap contributors, Overture Maps Foundation。[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で公開する。`japan_bases*.csv` の建物は、国土地理院のデータを加工して作成したものなので、上の行の国土地理院の出典も書く |
 
 国の境目は Natural Earth(日本の立場の版、v5.1.2)。
 
-空欄は、分母が0棟などの理由で値を計算できないことを表す。
+空欄は、値を計算できないことを表す。比の分母が0棟のときや、1区画しか無くて区間を出せないときのほか、区画を選び直すと分母が0棟になることが多く、区間の端が決まらないときも空欄にする。
 
-## 香川県の正解(`kagawa_*.csv`)
+## 香川県を囲む範囲の答え合わせの表(`kagawa_*.csv`)
 
-[動かす手順](../README.md)で最初に試す範囲(東経133.45〜134.45度、北緯34.00〜34.60度)を、新しい Fabric のワークスペースで動かした結果。自分で動かした結果と比べるために使う。
+[動かす手順](../README.md)で最初に試す範囲(東経133.45〜134.45度、北緯34.00〜34.60度)を、新しい Fabric のワークスペースで動かした結果。四角で区切るので、徳島県と岡山県の一部も入る。同じ版の地図で自分が動かした結果と比べるために使う。
 
 | 表 | 中身 |
 |---|---|
 | `kagawa_group.csv` | 範囲全体の比と95%区間。列は `*_group.csv` と同じ |
 | `kagawa_counts.csv` | 区画別の棟数。列は下の `*_counts.csv` と同じ。400棟に満たない区画も含む |
 
-2つの地図の `kagawa_counts.csv` の棟数を合計すると、458,883棟になる。記事で、手元の計算と食い違いが0だったと書いた棟数に当たる。
+2つの地図の `kagawa_counts.csv` の棟数を合計すると、458,883棟になる。記事で、手元の計算と食い違いが0だったと書いた棟数に当たる。この表から確かめられるのは棟数までで、手元で計算した側の表は載せていない。
 
 ## 区画別の棟数(`*_counts.csv`)
 

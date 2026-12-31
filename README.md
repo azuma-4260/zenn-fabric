@@ -48,8 +48,8 @@ Azure に公開されているこの地図を写しを作らずに読み、国�
 ### Zenn に載せる手順
 記事の画像は `/images/minami/` を指していて、Zenn が画像を読む[リポジトリ直下の `images/`](https://zenn.dev/zenn/articles/deploy-github-images) に同じ名前で置いてある。
 
-1. `python fabric/tools/check_article.py` で、数字と画像の参照が合っていることを確かめる(必要なライブラリはファイルの先頭にある)。
-2. `article/draft.md` を `articles/記事のID.md` に移す。ID は半角の英小文字、数字、`-`、`_` で12〜50字。`check_article.py` の `ART` も同じ場所に替える。
+1. `uv run --with numpy --with pandas python fabric/tools/check_article.py` で、数字と画像の参照が合っていることを確かめる。
+2. `article/draft.md` を `articles/記事のID.md` に移す。ID は半角の英小文字、数字、`-`、`_` で12〜50字。`check_article.py` の `ART` と、この README と [fabric/README.md](fabric/README.md) にある下書きへのリンクも、同じ場所に替える。
 3. Zenn の設定でこのリポジトリと `main` を連携し、`published: false` のまま push して、Zenn の下書きで図が出ることを確かめる。
 4. 書き手が公開を決めたら、`published: true` にして push する。
 
