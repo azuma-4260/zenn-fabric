@@ -7,7 +7,7 @@ import pandas as pd
 from fx import PBI, call, items
 
 R = Path(__file__).parents[1] / "results"
-SAY = {"南北比": "ns_all", "南北比(道が東か西)": "ns_side", "道の影響を除いた南北比": "sun", "道の力": "street", "数えた家": "ns_all_n", "数えた家(道が東か西)": "ns_side_n", "区画の数": "cells"}
+SAY = {"南北比": "ns_all", "南北比(道が東か西)": "ns_side", "道が北の家と南の家で平均した南北比": "sun", "道の力": "street", "数えた家": "ns_all_n", "数えた家(道が東か西)": "ns_side_n", "区画の数": "cells"}
 CI = {"南北比の95%区間": "ns_all", "南北比(道が東か西)の95%区間": "ns_side"}
 RATIOS = ["ns_all", "ns_side", "sun", "street"]
 

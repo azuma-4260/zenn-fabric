@@ -113,7 +113,7 @@ def test_road_reaches_neighbour_cells():
 
 
 def town(seed, cells=60, south=1.5, pull=1.4, lump=0.0):
-    """道の影響を除いた南北比 south と道の力 pull が分かっている町を作る。lump は、同じ向きの家が固まる強さ"""
+    """道が北の家と南の家で平均した南北比 south と道の力 pull が分かっている町を作る。lump は、同じ向きの家が固まる強さ"""
     import pandas as pd
     r = np.random.default_rng(seed)
     n = cells * 1500
@@ -272,6 +272,15 @@ def test_quadrilateral_under_6_points_is_skipped():
     area, fill, heading, _, _ = lib["notch_batch"](trap)
     assert 40 <= area[0] <= 300 and 0.65 <= fill[0] <= 0.93
     assert math.isnan(heading[0])
+
+
+def test_convex_pentagon_is_counted():
+    """凹みの有無は条件に入れていない。角を1つ落とした五角形も、空いた側に開いた建物として数える。記事の図 0_method.png の3番目の形"""
+    shape = [(0, 2.5), (8, 0), (12, 0), (12, 10), (0, 10), (0, 2.5)]
+    assert shapely.Polygon(shape).equals(shapely.Polygon(shape).convex_hull)
+    area, fill, heading, _, _ = lib["notch_batch"](np.array([shape], dtype=float))
+    assert area[0] == pytest.approx(110) and fill[0] == pytest.approx(110 / 120)
+    assert lib["direction"](heading)[0] == "S"
 
 
 def test_short_edge_under_1m_is_ignored():
