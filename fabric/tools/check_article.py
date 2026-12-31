@@ -1,5 +1,6 @@
 """記事の下書き、README.md、idea/plan/result.md の数字が、集計表の数字と合っているかを確かめる。
-集計表から作った文が文書にあるかを見る。記事と README.md は、どの文にも入っていない数字が残っていても失敗する。
+集計表から作った文(WANT)が文書にあるかを見る。WANT にも、理由を付けた例外(KNOWN、NOT_RESULT)にも入っていない数字が残っていても失敗する。
+数字を1つずつ書き換えたときに見逃さないことは、fabric/tests/test_check_article.py で確かめる。
 区画別の棟数、国別の北当て、香川県の正解の表は、ほかの集計表とも比べる。公開表の inf と、記事が参照する画像も確かめる。
 uv run --with numpy --with pandas python fabric/tools/check_article.py
 """
@@ -14,20 +15,30 @@ ROOT = Path(__file__).parents[2]
 R = ROOT / "fabric/results"
 ART, TOP, RES, RUN, TAB = "article/draft.md", "README.md", "idea/plan/result.md", "fabric/README.md", "fabric/results/README.md"
 DOCS = {k: (ROOT / k).read_text() for k in (ART, TOP, RES, RUN, TAB)}
-# 時間と読んだ量は、Fabric の実行記録を書き写した result.md の7節の表を元にする
-RUNS = {m[1]: (m[2], m[3]) for m in re.finditer(r"^\| (\S+) \| \S+ \| (\S+) \|.*\| ([\d.]+GB) \|$", DOCS[RES], re.M)}
+# 集計表に無い、Fabric の実行記録の数字。3つの文書は、どれもここの値と照合する
+RUN_LOG = [
+    "| 香川県 | 両方 | 8分46秒 | 86秒+94秒 | 22秒+56秒 | 22秒+17秒 | 2.2GB |",
+    "| 日本全国 | 国土地理院 | 28分 | 24分 | 2分 | 35秒 | 15.8GB |",
+    "| 全世界 | Overture | 85分 | 56分 | 21分 | 5分 | 222GB |",
+]
+RUNS = {k: (time, gb) for k, _, time, *_, gb in (row.strip("| ").split(" | ") for row in RUN_LOG)}
+OSM_READ, GSI_READ = 714_325_983, 69_640_616  # 読んだ建物の棟数
 
 jp = pd.read_csv(R / "gsi/japan_cells.csv")
 g = pd.read_csv(R / "gsi/japan_group.csv").set_index(["cells_used", "name"])
 every, g = g.loc["全部"], g.loc["400棟以上"]
 c = pd.read_csv(R / "gsi/japan_confirm.csv").query("part == '下見に使っていない'").set_index("name")
 cap = pd.read_csv(R / "gsi/japan_capitals.csv")
-f = pd.read_csv(R / "gsi/japan_foreign.csv").query("foreign_from == 0.1 and roads == 'all'").iloc[0]
-b = pd.read_csv(R / "overture/japan_bases.csv").query("size == '40-300'").set_index(["kind", "roads", "place"]).ratio
+foreign = pd.read_csv(R / "gsi/japan_foreign.csv").query("foreign_from == 0.1").set_index("roads")
+f = foreign.loc["all"]
+overlap = pd.read_csv(R / "gsi/japan_confirm.csv").query("part == '下見に重なる'").set_index("name")
+bases = pd.read_csv(R / "overture/japan_bases.csv").set_index(["size", "kind", "roads", "place"])
+b = bases.ratio["40-300"]
 wc = pd.read_csv(R / "overture/world_cells.csv")
-wg = pd.read_csv(R / "overture/world_group.csv").query("cells_used == '全部'").set_index("name")
+wg, wg400 = (pd.read_csv(R / "overture/world_group.csv").query("cells_used == @used").set_index("name") for used in ("全部", "400棟以上"))
 lat = pd.read_csv(R / "overture/world_latitude.csv").set_index(["lat_band", "place"])
 n = pd.read_csv(R / "overture/world_north.csv").set_index(["place", "n"])
+n_gsi = pd.read_csv(R / "gsi/japan_north.csv").set_index("n")
 nc = pd.read_csv(R / "overture/world_north_countries.csv").set_index("country")
 gsi_counts, osm_counts = (pd.read_csv(R / k).set_index(["cell_y", "cell_x"]) for k in ("gsi/japan_counts.csv", "overture/world_counts.csv"))
 kagawa_counts, kagawa_group = ({k: pd.read_csv(R / k / f"kagawa_{t}.csv") for k in ("gsi", "overture")} for t in ("counts", "group"))
@@ -64,6 +75,11 @@ def ci(t, name):
     return f"{x(t.ratio[name])}({half_up(t.lo[name], 2)}〜{half_up(t.hi[name], 2)})"
 
 
+def ci_n(t):
+    """全部の家の南北比、95%区間、棟数。t は *_group.csv の表"""
+    return f"{ci(t, 'ns_all')[:-1]}、{man(t.n['ns_all'])})"
+
+
 def road_split(t):
     """区画別の棟数を合計し、道が北にある家の南北比、道の影響を除いた南北比、道の力を出す"""
     s = t.sum()
@@ -84,7 +100,7 @@ def wide_ci(t, roads, km=100, times=20000):
 def no_road(t):
     """向きを測れた家のうち、25m以内に道が無い家の割合"""
     s = t[[k for k in t.columns if re.fullmatch("[ENWS]_[ENWSX]", k)]].sum()
-    return p(s[[k for k in s.index if k[-1] == "X"]].sum() / s.sum())
+    return s[[k for k in s.index if k[-1] == "X"]].sum() / s.sum()
 
 
 def ratios(t):
@@ -150,7 +166,7 @@ def ci_country(r, name):
     return f"{x(r[name])}({half_up(r[name + '_lo'], 2)}〜{half_up(r[name + '_hi'], 2)})"
 
 
-def looked_up(lat, lon):
+def looked_up(text, lat, lon):
     """記事の lookup の入力例と出力例。値が表と合えば記事の文をそのまま返し、合わなければ表から作った文を返す。
     lookup は丸める前の値から表示するので、有効数字4桁の表とは、最後の桁の丸め方だけが違うことがある"""
     y, x_ = int(np.floor(float(lat) * 20)), int(np.floor(float(lon) * 20))
@@ -159,7 +175,7 @@ def looked_up(lat, lon):
         c = t[(t.cell_y == y) & (t.cell_x == x_)].iloc[0]
         want += [c[k + end] for k in ("ns_all", "ns_side", "sun", "street") for end in ("", "_lo", "_hi")]
         line += f"{name} 北緯{y / 20:.2f}〜{(y + 1) / 20:.2f} 東経{x_ / 20:.2f}〜{(x_ + 1) / 20:.2f}\n  南北比 {one}  道が東か西の家だけ {one}  {c.ns_all_n}棟\n  道の影響を除いた南北比 {one}  道の力 {one}\n"
-    m = re.search(re.escape(line).replace(re.escape("{:.2f}"), r"(\d+\.\d\d)"), DOCS[ART])
+    m = re.search(re.escape(line).replace(re.escape("{:.2f}"), r"(\d+\.\d\d)"), text)
     return m[0] if m and np.allclose([float(v) for v in m.groups()], want, rtol=0, atol=0.0055) else line.format(*want)
 
 
@@ -202,7 +218,7 @@ from_us = {k: p(d.side_n[d.country == "USA"].sum() / d.side_n.sum()) for k, d in
 s35 = abroad[abroad.lat_band == "S35"]
 from_anz = p(s35.side_n[s35.country.isin(["AUS", "NZL"])].sum() / s35.side_n.sum())
 no_us = {k: x((d.S_E + d.S_W).sum() / (d.N_E + d.N_W).sum()) for k, d in abroad[abroad.country != "USA"].groupby("lat_band")}
-no_road_jp, no_road_abroad, no_road_bands = no_road(osm_flat[osm_flat.country == "JPN"]), no_road(abroad), no_road(abroad[abroad.lat_band.isin(["N30", "N35", "N40", "S35"])])
+no_road_jp, no_road_abroad, no_road_bands = (p(no_road(t)) for t in (osm_flat[osm_flat.country == "JPN"], abroad, abroad[abroad.lat_band.isin(["N30", "N35", "N40", "S35"])]))
 assert all(big.ns_side_lo[k] < JP.ns_side_hi and big.ns_side_hi[k] > JP.ns_side_lo for k in ("KOR", "ROU", "SRB", "BGR", "MDA")), "記事と結果に挙げた国の95%区間は、日本と重なる"
 osm_cells, osm_north = f"{int(JP.cells):,}区画", x(JP.sun / JP.street_ns)
 rank = int((big.ns_side > JP.ns_side).sum()) + 1
@@ -224,6 +240,7 @@ hit_in = nc.south_median.map(p)
 osm_jp = wc[wc.country == "JPN"]
 notch_gsi, notch_osm = ((d.notched * d.n_house).sum() / d.n_house.sum() for d in (jp, osm_jp))
 walk = "、".join(f"約{round(300 / v / 50) * 50}軒" for v in (notch_gsi, notch_osm))
+
 
 def ci_border(m, kind):
     s = bs.loc[(m, kind)]
@@ -249,8 +266,51 @@ borders = [
     f"外れたのは{off_border('ns', 'border')}で", f"偽の国境では{off_border('ns', 'inside')}。", f"本物で{x(nsb.beyond_noise)}、偽物で{x(bs.beyond_noise['ns', 'inside'])}になる", f"本物で{off_border('ew', 'border')}、偽物で{off_border('ew', 'inside')}が外れ", f"差は{x(bs.beyond_noise['ew', 'border'])}と{x(bs.beyond_noise['ew', 'inside'])}になる",
     f"400棟以上ある組は{enough}あったが、{enough - len(bp)}組は同じ場所に", f"1か所しか無い組が{int((bp.places == 1).sum())}つあり", f"{len(bp)}のうち{few_border}を占める",
 ]
+# 結果(result.md)だけに書いた数字
+spot = jp.loc[top6.index]
+spot_lat = "〜".join(sorted({f"{v:.1f}" for v in (spot.lat.min(), spot.lat.max())}))
+gsi_few, osm_few = (int(t.n["ns_all"] - u.n["ns_all"]) for t, u in ((every, g), (wg, wg400)))
+cap_mid = cap[["ns_all", "ns_side", "ns_n", "sun", "street"]].median().map(x)
+IN_US, IN_SDF, OUT_US, OUT_SDF = ("us", "all", "in"), ("sdf", "all", "in"), ("us", "all", "out"), ("sdf", "all", "out")
+top_countries = big.replace({"country_ja": {"大韓民国": "韓国"}}).nlargest(6, "ns_side").set_index("country_ja").ns_side
+small, large = bases.loc["40-300"], bases.loc["40-1000"]
+NORTH = [n_gsi, *(n.loc[k] for k in ("日本", "海外の北半球", "海外の南半球"))]
+result = [
+    f"ほかの地域より{p(1 - f.ratio_of_ratio)}ほど小さい",
+    # 1節
+    f"国土地理院の建物{GSI_READ:,}棟を読み", f"400棟以上ある{cells}、{man(g.n['ns_all'])}の合計", f"区画ごとの中央値は{x(g['median']['ns_all'])}。", f"北海道の内陸({'、'.join(map(x, jp.ns_all.nsmallest(2)))})など",
+    f"(北緯{spot_lat}度、東経{spot.lon.min():.1f}〜{spot.lon.max():.1f}度)で、{half_up(top6.min(), 1)}〜{half_up(top6.max(), 1)}倍。", f"含めた全{all_cells}で", f"、{cells}で{half_up(no_road(gsi_flat) * 100, 1)}%。",
+    f"400棟に満たない区画は{int(every.cells['ns_all']) - len(jp):,}あり、南か北に開いた建物{man(gsi_few)}を落とした", f"{len(cap)}都道府県の県庁所在地を下見と",
+    f"{int((cap.ns_all > 1).sum())}市すべてで南が多く、中央値は{cap_mid.ns_all}、道が東か西の家だけで{cap_mid.ns_side}(", f"最大は{cap.city[cap.ns_all.idxmax()]}、最小は{cap.city[cap.ns_all.idxmin()]}で",
+    # 2節
+    f"除いた{unseen}の合計。", f"下見に重なる{int(overlap.cells['sun'])}区画では{x(overlap.ratio['sun'])}と{x(overlap.ratio['street'])}。", f"日本({osm_cells})では", f"測った{len(cap)}の県庁所在地",
+    f"測り直した{len(cap)}市の中央値は、道が北で{cap_mid.ns_n}、道の影響を除いた南北比{cap_mid.sun}、道の力{cap_mid.street}。", f"同じ{x(side)}を当てはめると", f"南北に{half_up(side, 2)}対1で開く", f"道が北の家を{x(N)}に合わせると", f"√(N×S) は{x(side)}より",
+    # 3節
+    f"全世界を{RUNS['全世界'][0]}で処理", f"建物{OSM_READ:,}棟を読み", f"400棟以上ある{len(wc):,}区画、{len(w)}の国と地域が", f"400棟に満たない区画は{int(wg.cells['ns_all']) - len(wc):,}あり、南か北に開いた建物{man(osm_few)}({osm_few:,}棟)を落とした",
+    f"全{int(wg.cells['ns_all']):,}区画の南北比は{ci_n(wg)}で、400棟以上の{len(wc):,}区画は{ci_n(wg400)}だった", f"上は{'、'.join(name + str(half_up(v, 2)) for name, v in top_countries.items())}など",
+    f"1倍より上の国は{int((big.ns_side_lo > 1).sum())}、下の国は{int((big.ns_side_hi < 1).sum())}。", f"{countries}の順位の相関は",
+    f"{int((big[['street_ns', 'street_ew']] < 1).all(axis=1).sum())}か国は両方とも1倍より下、{int((big[['street_ns', 'street_ew']] > 1).all(axis=1).sum())}か国は両方とも1倍より上",
+    f"{countries}のうち日本、韓国、マラウイだけ", f"20区画以上ある国だけでも{int(big.notched.min() * 10) / 10}〜{int(big.notched.max() * 10) / 10}台と違う", f"ハンガリーの{HU.ns_side:.0f}倍前後",
+    # 4節
+    *(f"| {name} | {ci(small, k)} | {int(small.south[k] + small.north[k]):,} |" for name, k in (("米軍基地の中", IN_US), ("その周り1.5km", OUT_US), ("自衛隊の施設の中", IN_SDF), ("その周り1.5km", OUT_SDF))),
+    *(f"{name}の中は{half_up(small.drop_one_min[k], 2)}〜{x(small.drop_one_max[k])}" for name, k in (("米軍基地", IN_US), ("自衛隊の施設", IN_SDF))), f"300〜1,000㎡を足しても、{x(large.ratio[IN_US])}と{x(large.ratio[IN_SDF])}。",
+    f"米軍で{p(small.no_road[IN_US])}、自衛隊で{p(small.no_road[IN_SDF])}の建物が", "(中が{}棟と{}棟)".format(*(int(small.south[k, "side", "in"] + small.north[k, "side", "in"]) for k in ("us", "sdf"))),
+    *(f"{name}は中{ci(small, (k, 'none', 'in'))}と外{ci(small, (k, 'none', 'out'))}" for name, k in (("米軍基地", "us"), ("自衛隊の施設", "sdf"))),
+    # 5節
+    f"10%以上の{int(f.meshes)}升目({int(f.towns)}市区町村)", f"差は{half_up((1 - f.ratio_of_ratio) * 100, 0)}〜{p(1 - foreign.ratio_of_ratio['side'])}で",
+    *(f"| {name} | {ci(foreign, k)} | {x(r.mate_ratio)}({half_up(r.mate_lo, 2)}〜{half_up(r.mate_hi, 2)}) | {half_up(r.ratio_of_ratio, d)}({half_up(r.rr_lo, d)}〜{half_up(r.rr_hi, d)}) |" for name, k, d in (("全部の家", "all", 3), ("道が東か西の家だけ", "side", 2)) for r in [foreign.loc[k]]),
+    # 6節
+    "| 選んだ軒数 | 日本(国土地理院、{:,}区画) | 日本(OpenStreetMap、{:,}区画) | 海外の北半球({:,}区画) | 海外の南半球({:,}区画) |".format(*(int(t.cells[300]) for t in NORTH)),
+    *(f"| {m:,} | {' | '.join(p(t.south_median[m]) for t in NORTH)} |" for m in (10, 100, 300, 1000)),
+    "300軒で9割以上当たる区画は、日本(OpenStreetMap)で{}、海外の北半球で{}。".format(*(p(t.south_over90[300] / t.cells[300]) for t in NORTH[1:3])),
+    "日本の国土地理院で{:,}、OpenStreetMap で{:,}、海外の北半球で{:,}、南半球で{:,}。".format(*(int(t.short[1000]) for t in NORTH)), f"300軒で{p(NORTH[3].sunny_median[300])}にしか",
+    f"国土地理院で{len(jp):,}のうち{len(jp) - int(n_gsi.south_over90[300]):,}({p(1 - n_gsi.south_over90[300] / len(jp))})ある",
+    # 8節
+    f"下の端が{half_up(bp.set_index(['a', 'b']).lo['BE', 'FR'], 3)}倍", f"国境でも{x(HU.ns_side)}という",
+]
 WANT = {
     ART: [
+        f"OpenStreetMap の建物 {man(OSM_READ)}", f"国土地理院の地図の **{man(GSI_READ)}", f"`{OSM_VERSION}`", f"{len(cap)}都道府県の県庁所在地", f"南と北に{half_up(side, 2)}対1で開く",
         f"それぞれ{man(osm_n)}と{man(gsi_n)}",
         f"北に開いた家の **{x(g.ratio['ns_all'])}**ありました", f"400棟以上ある{cells}を合計した値です。この{cells}の{share}で", f"含めた{all_cells}の合計では、{x(every.ratio['ns_all'])}です",
         f"400棟以上ある{cells}を合計すると、南北比は{x(g.ratio['ns_all'])}(95%区間 {half_up(g.lo['ns_all'], 2)}〜{half_up(g.hi['ns_all'], 2)})", f"東西比は{x(g.ratio['ew_all'])}",
@@ -278,12 +338,13 @@ WANT = {
         f"開いていた{int(one.to_numpy().sum())}棟のうち、{int(two.to_numpy().sum())}棟は", f"除いた{int(rest.sum())}棟では{x(rest.south / rest.north)}でした",
         f"割ると{half_up(f.ratio_of_ratio, 3)}倍(95%区間 {half_up(f.rr_lo, 3)}〜{half_up(f.rr_hi, 3)})で、外国人の多い地域のほうが約{p(1 - f.ratio_of_ratio)}小さい",
         f"北緯30〜35度では使った家の{from_us['N30']}、35〜40度では{from_us['N35']}が", f"アメリカを除くと{no_us['N30']}と{no_us['N35']}に", f"南緯35〜40度では、{from_anz}が", f"日本では{no_road_jp}、表と同じ緯度のほかの国では{no_road_bands}が", f"南か北に開いた家は、{few}の区画で400棟に",
-        f"**{kagawa_n}で食い違いは0**", looked_up("35.0116", "135.7681"), f"全国の{x(g.ratio['ns_all'])}ほどは",
+        f"**{kagawa_n}で食い違いは0**", lambda text: looked_up(text, "35.0116", "135.7681"), f"全国の{x(g.ratio['ns_all'])}ほどは",
         *(f"| {name} | {b}{RUNS[k][0]}{b} | {RUNS[k][1]} |" for k, name, b in (("香川県", "香川県(2つの地図)", ""), ("日本全国", "日本全国(国土地理院)", ""), ("全世界", "全世界(OpenStreetMap)", "**"))), f"Spark が読んだ量は{RUNS['全世界'][1]}で",
         f"描かれるのは、{len(wc):,}区画のうち1万点だけです",
         f"ハンガリーが{x(HU.ns_side)}で一番高く、韓国は{x(KR.ns_side)}、日本は{x(JP.ns_side)}です", f"日本は{rank}番目ですが", f"イギリスの{x(big.street_ns['GBR'])}(南北の家)や{x(big.street_ew['GBR'])}(東西の家)",
     ],
     TOP: [
+        f"OpenStreetMap の建物{half_up(OSM_READ / 1e8, 1)}億棟)を{RUNS['全世界'][0]}で処理",
         f"400棟以上ある{cells}の合計で{x(g.ratio['ns_all'])}。その{share}で", f"含めた{all_cells}では{x(every.ratio['ns_all'])}", f"除いた{unseen}を合計すると、道が南にある家は{x(S)}、道が北にある家でも{x(N)}", f"道が北にある家は{osm_north}",
         f"米軍基地の中{x(b['us', 'all', 'in'])}、自衛隊の施設の中{x(b['sdf', 'all', 'in'])}。周りは{half_up(b['us', 'all', 'out'], 1)}〜{half_up(b['sdf', 'all', 'out'], 1)}倍", f"{x(f.ratio)}。同じ市区町村のほかの地域は{x(f.mate_ratio)}",
         f"日本{x(lat.ns_side['N35', '日本'])}、ほかの国{x(lat.ns_side['N35', 'ほか'])}。南緯35〜40度では{x(lat.ns_side['S35', 'ほか'])}", f"ハンガリーは{x(HU.ns_side)}",
@@ -292,9 +353,9 @@ WANT = {
     RUN: [f"| {name} | {ci_country(r, 'ns_all')} | {int(r.ns_all_n):,}棟 |" for name, r in zip(("国土地理院", "OpenStreetMap"), city_hall)],
     TAB: [f"合計すると、{kagawa_n}になる"],
     RES: [
-        *borders,
+        *borders, *result,
         f"400棟以上ある{cells}の合計で{x(g.ratio['ns_all'])}。その{share}で", f"含めた{all_cells}では{x(every.ratio['ns_all'])}", f"除いた{unseen}を合計すると、道が北にある家でも、南に開いた家のほうが多い({x(N)})", f"無作為に300軒選ぶと、日本では{hit['日本', 300]}当たる。海外の北半球では{hit['海外の北半球', 300]}",
-        f"{int(osm_n):,}棟の向き", f"{int(gsi_n):,}棟の向き", f"| 南北比 | {ci(g, 'ns_all')} | {ci(g, 'ns_side')} |", f"| 東西比 | {ci(g, 'ew_all')} | {ci(g, 'ew_side')}", f"{x(every.ratio['ns_all'])}({half_up(every.lo['ns_all'], 2)}〜{half_up(every.hi['ns_all'], 2)}、{man(every.n['ns_all'])})",
+        f"{int(osm_n):,}棟の向き", f"{int(gsi_n):,}棟の向き", f"| 南北比 | {ci(g, 'ns_all')} | {ci(g, 'ns_side')} |", f"| 東西比 | {ci(g, 'ew_all')} | {ci(g, 'ew_side')}", f"全{all_cells}の南北比は{ci_n(every)}",
         f"| 北 | {ci(c, 'ns_n')} |", f"| 東 | {x(E)} |", f"| 西 | {x(W)} |", f"| 南 | {ci(c, 'ns_s')} |", f"道の影響を除いた南北比は{ci(c, 'sun')}、道の力は{ci(c, 'street')}", f"{int(c.cells_over_1['sun']):,}({p(c.cells_over_1['sun'] / c.cells['sun'])})",
         f"95%区間が1倍より上にある区画は{(jp.ns_all_lo > 1).sum():,}、下にある区画は{(jp.ns_all_hi < 1).sum()}。",
         f"この{kagawa_left}区画も除くと、道の影響を除いた南北比は{no_kagawa_sun}、道の力は{no_kagawa_street}、道が北にある家は{no_kagawa_n}で", f"両方の地図で400棟以上ある{len(same):,}区画)と、道が北にある家は{same_n}、道の影響を除いた南北比{same_sun}、道の力{same_street}になる",
@@ -312,32 +373,75 @@ WANT = {
         f"{int(one.to_numpy().sum())}棟のうち{int(two.to_numpy().sum())}棟は", f"除いた{int(rest.sum())}棟では{x(rest.south / rest.north)}", f"{half_up(f.ratio_of_ratio, 3)}({half_up(f.rr_lo, 3)}〜{half_up(f.rr_hi, 3)})",
     ],
 }
-# 集計表に無い数字。読んだ棟数、条件や目安の数字、実行記録から書いたもの
+# 集計表と照合できない数字。文書ごとに、理由と、そのまま書いてあるはずの言い回し。書き換えれば「使われていない例外」か「照合していない数字」になる
+COUNTED = "数える条件、区間の決まり、比べる基準"
+WORDS = "物や理由を数える言葉と、名前の一部"
+PILOT = "下見と、測り方を直す前の試し。集計表は今の測り方の結果だけなので、照合できない"
+RECORD = "実行記録、地図の大きさ、日付"
+PROBE = "途中の計算や確かめで出た数字。元の表を公開していないので、照合できない"
+COMMON = ["400棟", "1倍", "約5km四方"]
 KNOWN = {
-    ART: ["7億棟の建物の地図", "400棟", "OpenStreetMap の建物 7億1,433万棟", "国土地理院の地図の **6,964万棟**", "無作為に300軒選ぶと", "でたらめに答えると25%", "1倍なら偏りなし", "1倍より大きければ", "1倍をわずかに", "全体が1倍より", "95%区間の", "約5km四方を1か所ずつ", "1か所だけ、試した後", "10%以上住む", "どちらも1.4倍以上",
-          "差が45度以内", "1,000軒の行では", "1,000軒に満たない", "300軒は、欠けのある", "近い順に300軒", "300軒で9割以上", "300軒ほど、1か所に固まらない", 
-          "「道の力」は1.64倍", "香川県を測ると1.11倍", "ほぼ1倍になる", "1倍からは離れています", "この95%区間は、", "キャンプ瑞慶覧の2か所に", "この2か所を", "2か所の影響を", "外国人が5%未満", "350.8GBあり", "350.8GBの地図は、", "350.8GBの地図に", "建物の地図は277.7GB", "輪郭の列は約173GB", "読んだ172.9GB", "読んだ量は0.5GB", "1区画ごとの色", "ルーマニアとは95%区間が", "12,000棟を置き", "道の力は0.97〜1.01倍でした", "区画ごとの比と95%区間", "道の力が1.43〜1.49倍も"],
-    TOP: ["400棟", "1倍なら偏りなし", "北緯35〜40度で", "でたらめなら25%", "OpenStreetMap の建物7.1億棟", "350.8GBあり"],
+    ART: {
+        COUNTED: [*COMMON, "95%区間", "約100km四方", "でたらめに答えると25%", "| 25% |", "25m", "40〜300㎡", "300㎡以下", "人口500人以上", "500m四方", "10%以上住む", "5%未満", "3つまで選びました", "20区画以上", "どちらも1.4倍以上",
+                  "45度以内", "1,000回ずつ", "1,000軒の行では", "1,000軒に満たない", "300軒は、欠けのある", "近い順に300軒", "300軒で9割以上", "無作為に300軒選ぶと", "300軒ほど", "開いた方角4つ×道の方角5つ"],
+        WORDS: ["7億棟の建物の地図", "課題が2つ", "、2つの地図を", "1か所だけ、", "6つの区画", "説明の1つは、2種類の家", "本当に2種類の家", "の2か所に", "この2か所を", "2か所の影響", "1つの組織", "次の3つに", "2つを平均", "1年の大半", "1か所ずつ", "1か所に固まらない", "1棟1行", "1本の Data Pipeline", "の1つ目は",
+                "1行目には", "点を1つ押す", "1区画ごとの色", "1万点だけ", "3つのことが", "1つの表に", "もう1つの仕組み", "計算の本体は1つ", "1つのセッション", "ADLS Gen2", "2本目が", "ノートブック1本", "F4", "1棟ずつ", "1〜3のうち", "4と、Fabric", "令和2年"],
+        PILOT: ["「道の力」は1.64倍", "香川県を測ると1.11倍"],
+        RECORD: ["350.8GB", "277.7GB", "約173GB", "172.9GB", "0.5GB", "約40時間", "費用は0円", "HTTP 430", "最長60日", "2027年2月中旬",
+                 "南北比 1.28倍(1.22〜1.34)"],  # lookup が出した文。集計表の下の端は4桁に丸めた1.225で、1.22と1.23のどちらにもなる
+        PROBE: ["食い違いは0", "食い違いが0", "100タイル、80,104個", "12,000棟を置き", "道の力は0.97〜1.01倍でした", "4回ずつ", "1.43〜1.49倍も"],
+    },
+    TOP: {
+        COUNTED: [*COMMON, "北緯35〜40度で", "でたらめなら25%"],
+        WORDS: ["F4", "もう一度1を", "8枚の図", "下見の記録1", "下見の記録2", "12〜50字", "`7_power_bi.png`"],
+        RECORD: ["2027年1月11日 23時59分", "2026年12月30日", "費用は0円", "350.8GB", "12月29日時点"],
+    },
+    RES: {
+        COUNTED: [*COMMON, "95%区間", "同じ5km四方", "約100km四方", "でたらめなら25%", "25m以内", "40〜300㎡", "外国人が10%以上", "外国人10%以上", "5%未満", "20区画以上", "1.4倍以上", "1.4倍をわずかに", "4つの緯度(北緯30〜45度、南緯35〜40度)", "45度以内", "1,000回", "1,000軒", "300軒はそれぞれ", "近い順に300軒", "300軒で9割に届かない",
+                  "10km以内", "20km以内", "10〜20km", "0.25度", "0.05度", "2倍を超えて違う", "5か所に満たない"],
+        WORDS: ["F4", "上位6区画", "説明の1つ", "この2つ", "2つの値", "3か国", "1年の大半", "1つずつ抜いて", "1つの施設", "1か所に数棟", "2か所", "パイプライン1回", "追加検証5つ", "1本ずつ", "3つともそろう", "理由は2つ", "1つは、東西比", "もう1つは", "1つの町", "`3_world.png`", "`4_countries.png`"],
+        PILOT: ["(下見は1.88倍)", "道が北なら0.97倍"],
+        RECORD: [*RUN_LOG, "2026年12月30日", "2026年12月31日", "2020年に外国人が", "費用は0円", "8.7GBを62秒", "(16分)", "2分27秒", "4.3GB"],
+        PROBE: ["区画で8.6%、", "5〜8か所の組では、95%のはずの区間が83〜90%", "3〜10kmで99.8%、10〜20kmで100%", "1km以内では67%"],
+    },
 }
-NUMBER = re.compile(r"\d[\d,.]*(?:倍|%|億棟|万棟|区画|軒|度|番目|か所|GB|か国|の国|の地域)|\d[\d,]{2,}棟")
+# 結果の数字ではなく、書き換えても照合が失敗しなくてよい所
+NOT_RESULT = {
+    "リンク先と URL。画像があるかは bad_images が見る": r"\]\([^)]*\)|https?://[^\s)`]+",
+    "issue の番号": r"issue #\d+",
+    "節と箇条書きの番号": r"^##+ \d+\.|\d節|^(?:\| )?\d+\. ",
+}
+NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 
-bad = bad_counts("japan_counts.csv", gsi_counts, jp, pd.read_csv(R / "gsi/japan_confirm.csv")) + bad_counts("world_counts.csv", osm_counts, wc, pd.read_csv(R / "overture/world_confirm.csv"))
-for k, public in (("gsi", gsi_counts), ("overture", osm_counts)):
-    bad += bad_kagawa(f"{k}/kagawa_counts.csv", kagawa_counts[k], kagawa_group[k], public)
-bad += [f"{t.relative_to(R)}: inf がある" for t in sorted(R.rglob("*.csv")) if np.isinf(pd.read_csv(t).select_dtypes("number")).any(axis=None)]
-bad += bad_images(DOCS[ART])
-if not nc.cells.sort_index().equals(w.cells.sort_index()):
-    bad.append("world_north_countries.csv: 国ごとの区画の数が world_countries.csv と違う")
-if (nc.south_median["JPN"], nc.sunny_median["JPN"]) != (n.south_median["日本", 300], n.sunny_median["日本", 300]):
-    bad.append("world_north_countries.csv: 日本の正答率が world_north.csv と違う")
-for doc, phrases in WANT.items():
-    text, used = DOCS[doc], set()
-    bad += [f"{doc}: 集計表では「{s}」" for s in phrases if s not in text]
-    if doc in KNOWN:
-        bad += [f"{doc}: 使われていない例外「{s}」" for s in KNOWN[doc] if s not in text]
-        for s in phrases + KNOWN[doc]:
-            for m in re.finditer(re.escape(s), text):
-                used.update(range(*m.span()))
-        bad += [f"{doc}:{text[:m.start()].count(chr(10)) + 1}: 照合していない数字「{m[0]}」" for m in NUMBER.finditer(text) if not used.issuperset(range(*m.span()))]
-print("照合した文", sum(map(len, WANT.values())), "合わないもの", *(bad or ["なし"]), sep="\n" if bad else " ")
-raise SystemExit(bool(bad))
+
+def bad_text(doc, text):
+    """文書の数字が集計表と合わない所と、照合していない数字を返す"""
+    phrases = [s(text) if callable(s) else s for s in WANT[doc]]
+    out = [f"{doc}: 集計表では「{s}」" for s in phrases if s not in text]
+    if doc not in KNOWN:
+        return out
+    known, used = [s for group in KNOWN[doc].values() for s in group], set()
+    out += [f"{doc}: 使われていない例外「{s}」" for s in known if s not in text]
+    for pattern in [*map(re.escape, phrases + known), *NOT_RESULT.values()]:
+        for m in re.finditer(pattern, text, re.M):
+            used.update(range(*m.span()))
+    return out + [f"{doc}:{text[:m.start()].count(chr(10)) + 1}: 照合していない数字「{m[0]}」" for m in NUMBER.finditer(text) if not used.issuperset(range(*m.span()))]
+
+
+def bad_tables():
+    """公開した集計表どうしの食い違いを返す"""
+    out = bad_counts("japan_counts.csv", gsi_counts, jp, pd.read_csv(R / "gsi/japan_confirm.csv")) + bad_counts("world_counts.csv", osm_counts, wc, pd.read_csv(R / "overture/world_confirm.csv"))
+    for k, public in (("gsi", gsi_counts), ("overture", osm_counts)):
+        out += bad_kagawa(f"{k}/kagawa_counts.csv", kagawa_counts[k], kagawa_group[k], public)
+    out += [f"{t.relative_to(R)}: inf がある" for t in sorted(R.rglob("*.csv")) if np.isinf(pd.read_csv(t).select_dtypes("number")).any(axis=None)]
+    if not nc.cells.sort_index().equals(w.cells.sort_index()):
+        out.append("world_north_countries.csv: 国ごとの区画の数が world_countries.csv と違う")
+    if (nc.south_median["JPN"], nc.sunny_median["JPN"]) != (n.south_median["日本", 300], n.sunny_median["日本", 300]):
+        out.append("world_north_countries.csv: 日本の正答率が world_north.csv と違う")
+    return out
+
+
+if __name__ == "__main__":
+    bad = bad_tables() + bad_images(DOCS[ART]) + [s for doc, text in DOCS.items() for s in bad_text(doc, text)]
+    print("照合した文", sum(map(len, WANT.values())), "合わないもの", *(bad or ["なし"]), sep="\n" if bad else " ")
+    raise SystemExit(bool(bad))
