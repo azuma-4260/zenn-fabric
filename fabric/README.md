@@ -54,11 +54,10 @@ flowchart LR
    - 認証: 匿名。名前: `overture_release`。
 3. ワークスペースの設定 → Data Engineering/Science → Spark 設定 → 高コンカレンシーで、「パイプラインで複数のノートブックを実行する」を有効にする。全工程が1つの Spark セッションを使い回す。
 4. リポジトリのルートで `uv tool install ms-fabric-cli` を実行し、`fab auth login` で Fabric にサインインする。
-5. Fabric でレイクハウスを開き、URL の `/groups/` に続くワークスペースの ID と `/lakehouses/` に続くレイクハウスの ID を控える。[fx.py](tools/fx.py) と [make_pipeline.py](tools/make_pipeline.py) の `WS` をワークスペースの ID に、`fx.py` の `LH` をレイクハウスの ID に替える。各ノートブックの先頭に `default_lakehouse_workspace_id` と `default_lakehouse` があれば、同じ ID に替える。
-6. パイプラインの定義を作る。先に `borders` を除く11本のノートブックを取り込み、次にパイプラインを取り込む。2回目の `deploy` は、先に作ったノートブックの ID をパイプラインの定義に埋める。
+5. リポジトリ直下の [config.toml](../config.toml) を `config.local.toml` という名前で写し、`id` に自分のワークスペースの ID を書く。ID は、Fabric でワークスペースを開いたときの URL の `/groups/` に続く値。ほかのファイルは直さなくてよい。`fx.py deploy` が、ノートブックやパイプラインの `{{workspace}}` と `{{minami.Lakehouse}}` を、このワークスペースの ID と、`minami` という名前のレイクハウスの ID に置き換えて取り込む。
+6. 先に `borders` を除く11本のノートブックを取り込み、次にパイプラインを取り込む。2回目の `deploy` は、先に作ったノートブックの ID をパイプラインの定義に埋める。
 
    ```sh
-   python3 fabric/tools/make_pipeline.py
    uv run --with ms-fabric-cli python fabric/tools/fx.py deploy \
      minami_lib ingest_gsi ingest_overture join_roads aggregate \
      confirm bases foreign north lookup probe_overture
@@ -130,7 +129,6 @@ uv run --with ms-fabric-cli python fabric/tools/fx.py deploy minami_cells minami
 uv run --with ms-fabric-cli --with pandas python fabric/tools/check_map.py
 ```
 
-- ワークスペースとレイクハウスの ID は `fx.py` の `WS` と、`minami` という名前のレイクハウスから埋めるので、手で替えなくてよい。
 - 画面の文や並びを変えるときは、`minami_map.Report/` ではなく [make_report.py](tools/make_report.py) を直し、`python3 fabric/tools/make_report.py` で作り直してから取り込む。
 - `check_map.py` は、画面と同じ絞り込みで表定義に問い合わせ、公開した集計表と合うかを確かめる。地図の版が違えば、値も変わる。
 - 画面は Fabric のワークスペースで `minami_map` を開く。何が見えるかと、ほかの人が見るための条件は「[Power BI の画面](#power-bi-の画面)」に書いた。

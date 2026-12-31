@@ -8,9 +8,9 @@
 # META   },
 # META   "dependencies": {
 # META     "lakehouse": {
-# META       "default_lakehouse": "32256594-b56f-43f2-ab05-5c200f32cfc4",
+# META       "default_lakehouse": "{{minami.Lakehouse}}",
 # META       "default_lakehouse_name": "minami",
-# META       "default_lakehouse_workspace_id": "61b96a79-5765-43b4-8894-ae27ff1bc0c9"
+# META       "default_lakehouse_workspace_id": "{{workspace}}"
 # META     }
 # META   }
 # META }
