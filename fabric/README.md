@@ -75,6 +75,8 @@ FX_WAIT=900 uv run --with ms-fabric-cli python fabric/tools/fx.py run minami \
 FX_WAIT=900 uv run --with ms-fabric-cli python fabric/tools/fx.py run lookup lat=34.3428 lon=134.0466
 ```
 
+試用容量で集計の直後に `lookup` を実行すると、集計用の Spark セッションがまだ容量を使っていて、HTTP 430 で失敗することがある。その場合は、Fabric の **Monitor** で集計用の Spark セッションが終わったことを確認してから、同じ `run lookup` コマンドをもう一度実行する。
+
 検索結果は Fabric で `lookup` の実行履歴を開き、この実行の標準出力で確認する。結果の先頭に `kagawa` と地図の名前が表示される。同じ区画を別の `region` でも集計していれば、その結果も表示される。
 
 ### 全国・全世界・追加検証を実行する
