@@ -94,10 +94,11 @@ for region, source in (("japan", "gsi"), ("world", "overture")):
     write(table(c, ["lat_band", "place"]), source, f"{region}_latitude.csv")
     if region == "world":
         write(table(c, ["country", "country_ja"]).sort_values("cells", ascending=False), source, "world_countries.csv")
-    for t in ("confirm", "capitals", "bases", "bases_each", "foreign"):
+    for t in ("confirm", "capitals", "bases", "bases_each", "foreign", "borders", "borders_summary", "borders_counts"):
         f = src / f"{region}_{source}_{t}.csv"
         if f.exists():
-            write(pd.read_csv(f), "overture" if t.startswith("bases") else source, f"{region}_{t}.csv")
+            # 国の符号の NA(ナミビア)を空欄と読み違えない
+            write(pd.read_csv(f, keep_default_na=False, na_values=[""]), "overture" if t.startswith("bases") else source, f"{region}_{t}.csv")
     f = src / f"{region}_{source}_north.csv"
     if f.exists():
         n = pd.read_csv(f)

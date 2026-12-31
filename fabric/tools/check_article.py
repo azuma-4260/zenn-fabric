@@ -37,6 +37,9 @@ w["pull"] = (w.street_ns * w.street_ew) ** 0.5
 big = w[w.cells >= 20]
 JP, KR, HU, AU, NZ, MW, ZM, ZW = (big.loc[k] for k in ("JPN", "KOR", "HUN", "AUS", "NZL", "MWI", "ZMB", "ZWE"))
 
+bp = pd.read_csv(R / "overture/world_borders.csv", keep_default_na=False, na_values=[""]).query("measure == 'ns' and kind == 'border'")
+bs = pd.read_csv(R / "overture/world_borders_summary.csv").set_index(["measure", "kind"])
+
 
 def half_up(v, places):
     """0.825 を 0.83 にする四捨五入。Python の書式は、2進数の誤差で 0.82 になることがある"""
@@ -222,6 +225,27 @@ osm_jp = wc[wc.country == "JPN"]
 notch_gsi, notch_osm = ((d.notched * d.n_house).sum() / d.n_house.sum() for d in (jp, osm_jp))
 walk = "、".join(f"約{round(300 / v / 50) * 50}軒" for v in (notch_gsi, notch_osm))
 
+def ci_border(m, kind):
+    s = bs.loc[(m, kind)]
+    return f"{x(s['median'])}({half_up(s.lo, 2)}〜{half_up(s.hi, 2)})、{int(s.pairs)}組"
+
+
+def off_border(m, kind):
+    s = bs.loc[(m, kind)]
+    return f"{int(s.with_interval)}組のうち{int(s.off_one)}組"
+
+
+bc = pd.read_csv(R / "overture/world_borders_counts.csv", keep_default_na=False).query("band == 0")
+side_ns = bc.assign(n=bc[["S_E", "S_W", "N_E", "N_W"]].sum(axis=1)).groupby(["a", "b", "side"]).n.sum().unstack().dropna()
+enough = int((side_ns.min(axis=1) >= 400).sum())
+nsb, few_border = bs.loc[("ns", "border")], int((bp.places < 5).sum())
+borders = [
+    *(f"| {name}の差 | {ci_border(m, 'border')} | {ci_border(m, 'inside')} |" for m, name in (("ns", "南北比"), ("ew", "東西比"), ("pull", "道の力"))),
+    f"{int(nsb.with_deep)}組のうち{int(nsb.same_way_as_deep)}組で同じ", f"南北比の差は{x(bs['median']['ns', 'border_similar'])}、東西比の差は{x(bs['median']['ew', 'border_similar'])}で", f"広げると{x(bs['median']['ns', 'border20'])}と{x(bs['median']['ew', 'border20'])}。",
+    *(f"| {r.a_ja} / {r.b_ja} | {x(r.ratio_a)} / {x(r.ratio_b)} | {x(r['diff'])}({half_up(r.lo, 2)}〜{half_up(r.hi, 2)}) |" for _, r in bp[bp.places >= 5].iterrows()), f"5か所以上ある{int((bp.places >= 5).sum())}組の",
+    f"外れたのは{off_border('ns', 'border')}で", f"偽の国境では{off_border('ns', 'inside')}。", f"本物で{x(nsb.beyond_noise)}、偽物で{x(bs.beyond_noise['ns', 'inside'])}になる", f"本物で{off_border('ew', 'border')}、偽物で{off_border('ew', 'inside')}が外れ", f"差は{x(bs.beyond_noise['ew', 'border'])}と{x(bs.beyond_noise['ew', 'inside'])}になる",
+    f"400棟以上ある組は{enough}あったが、{enough - len(bp)}組は同じ場所に", f"1か所しか無い組が{int((bp.places == 1).sum())}つあり", f"{len(bp)}のうち{few_border}を占める",
+]
 WANT = {
     ART: [
         f"それぞれ{man(osm_n)}と{man(gsi_n)}",
@@ -265,6 +289,7 @@ WANT = {
     RUN: [f"| {name} | {ci_country(r, 'ns_all')} | {int(r.ns_all_n):,}棟 |" for name, r in zip(("国土地理院", "OpenStreetMap"), city_hall)],
     TAB: [f"合計すると、{kagawa_n}になる"],
     RES: [
+        *borders,
         f"400棟以上ある{cells}の合計で{x(g.ratio['ns_all'])}。その{share}で", f"含めた{all_cells}では{x(every.ratio['ns_all'])}", f"除いた{unseen}を合計すると、道が北にある家でも、南に開いた家のほうが多い({x(N)})", f"無作為に300軒選ぶと、日本では{hit['日本', 300]}当たる。海外の北半球では{hit['海外の北半球', 300]}",
         f"{int(osm_n):,}棟の向き", f"{int(gsi_n):,}棟の向き", f"| 南北比 | {ci(g, 'ns_all')} | {ci(g, 'ns_side')} |", f"| 東西比 | {ci(g, 'ew_all')} | {ci(g, 'ew_side')}", f"{x(every.ratio['ns_all'])}({half_up(every.lo['ns_all'], 2)}〜{half_up(every.hi['ns_all'], 2)}、{man(every.n['ns_all'])})",
         f"| 北 | {ci(c, 'ns_n')} |", f"| 東 | {x(E)} |", f"| 西 | {x(W)} |", f"| 南 | {ci(c, 'ns_s')} |", f"道の影響を除いた南北比は{ci(c, 'sun')}、道の力は{ci(c, 'street')}", f"{int(c.cells_over_1['sun']):,}({p(c.cells_over_1['sun'] / c.cells['sun'])})",
