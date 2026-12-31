@@ -3,6 +3,7 @@ Fabric の出力は使わない。元のファイルは公開元から直接読�
 
 uv run --with numpy --with pandas --with pyarrow --with scipy --with pmtiles python fabric/tools/local_run.py gsi 出力フォルダ
 Overture を使う場合は `gsi` を `overture` に替える。範囲を変える場合は、出力フォルダの後に西,南,東,北を渡す。
+Overture の版を変える場合は、範囲の後に版を渡す。渡さなければ、公開した集計表と同じ版を使う。
 """
 import io
 import runpy
@@ -18,10 +19,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 lib = runpy.run_path(str(Path(__file__).parents[1] / "minami_lib.Notebook/notebook-content.py"))
-RELEASE = "2026-12-16.0"
 GSI = "https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pmtiles"
 kind, out = sys.argv[1], Path(sys.argv[2])
 bbox = sys.argv[3] if len(sys.argv) > 3 else "133.45,34.00,134.45,34.60"
+RELEASE = sys.argv[4] if len(sys.argv) > 4 else pd.read_csv(Path(__file__).parents[1] / "results/overture/world_group.csv").version[0]
 cells = lib["box_cells"](bbox)
 W, S, E, N = (float(v) for v in bbox.split(","))
 out.mkdir(parents=True, exist_ok=True)

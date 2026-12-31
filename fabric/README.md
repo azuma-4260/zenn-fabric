@@ -199,7 +199,7 @@ FX_WAIT=1800 uv run --with ms-fabric-cli python fabric/tools/fx.py wait minami "
 ```sh
 uv run --with numpy --with pandas --with pyarrow --with scipy --with shapely --with pytest pytest fabric/tests
 ```
-手元で国土地理院のデータを試すには、[local_run.py](tools/local_run.py) に高松市役所付近の1区画を渡す。`local-gsi/` に建物ごとの Parquet と区画ごとの CSV ができる。
+手元で国土地理院のデータを試すには、[local_run.py](tools/local_run.py) に高松市役所付近の1区画を渡す。`local-gsi/` に建物ごとの Parquet と区画ごとの CSV ができる。Overture では、範囲の後に版を渡せる。渡さなければ、公開した集計表と同じ版を使う。
 
 ```sh
 uv run --with numpy --with pandas --with pyarrow --with scipy --with pmtiles \
@@ -216,7 +216,7 @@ Fabric の `aggregate` ノートブックは、建物が開いた方角と最寄
 |---|---|
 | `fx.py get Files/export/名前.csv 手元/名前.csv` | Fabric が書き出した CSV の写し |
 | `summarize.py 手元のフォルダ` | 香川、全国、全世界の `*_cells.csv` から、国別・緯度別の集計表と、開いた方角と道の方角ごとの棟数の表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる。世界の300軒の正答率は、国別にもまとめる。国境の両側の表は、そのまま写す |
-| `figures.py` | [results/](results/README.md) の集計表から [images/minami/](../images/minami) の図を作る |
+| `figures.py` | [results/](results/README.md) の集計表から [images/minami/](../images/minami) の図を作る。図に書く Overture の版は、`world_group.csv` の `version` 列から取る |
 | `check_article.py` | [記事の下書き](../article/draft.md) と [README.md](../README.md) の数字、[結果](../idea/plan/result.md) の主な数字が、集計表と合っているかの確認。記事と README.md は、照合していない数字が残っていても失敗する。公開表の `inf` と、記事が参照する画像も確かめる |
 
 国別・緯度別の集計では、`summarize.py` が道の側と反対側に開いた家の割合（`to_road`、`from_road`）と、南北と東西それぞれの道の力（`street_ns`、`street_ew`）も計算する。

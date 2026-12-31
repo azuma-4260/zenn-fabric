@@ -98,7 +98,7 @@ save(spark.createDataFrame(c_out), "cell_stats", source, version)
 save(spark.createDataFrame(g), "group_stats", source, version)
 os.makedirs("/lakehouse/default/Files/export", exist_ok=True)
 c_out.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_cells.csv", index=False)
-g.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_group.csv", index=False)
+g.assign(version=version).to_csv(f"/lakehouse/default/Files/export/{region}_{source}_group.csv", index=False)
 print(c_out[COUNTS].sum().to_dict(), c_out[["n_all", "n_house", "n_lost"]].sum().to_dict())
 print(g.to_string())
 log_run("aggregate", version, source=source, cells=len(c_out), enough=int(c_out.enough.sum()),
