@@ -109,7 +109,7 @@ def page(p):
         "place": card((left, top, width, 72), "場所", "選んだ場所", 12),
         "ratio": card((left, top + 74, width, 84), ratio, "南に開いた家 ÷ 北に開いた家" + p["who"], 32),
     }
-    rows = ((f"{ratio}の95%区間", "95%区間"), (count, "数えた家" + p["who"]), (other, other_label), ("道の影響を除いた南北比", "道の影響を除いた南北比"), ("道の力", "道の力(1倍より大きければ、道の側に開く)"))
+    rows = ((f"{ratio}の95%区間", "95%区間"), (count, "数えた家" + p["who"]), (other, other_label), ("道が北の家と南の家で平均した南北比", "道が北の家と南の家で平均した南北比"), ("道の力", "道の力(1倍より大きければ、道の側に開く)"))
     v |= {f"row{i}": card((left, top + 164 + i * 59, width, 57), m, label, 14) for i, (m, label) in enumerate(rows)}
     if p["region"] == "world":
         v["country"] = visual("slicer", (left, 50, width, 80), {"Values": show("country_ja", kind="Column")}, {

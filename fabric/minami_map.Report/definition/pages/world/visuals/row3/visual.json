@@ -23,11 +23,11 @@
                       "Entity": "cell_stats"
                     }
                   },
-                  "Property": "道の影響を除いた南北比"
+                  "Property": "道が北の家と南の家で平均した南北比"
                 }
               },
-              "queryRef": "cell_stats.道の影響を除いた南北比",
-              "nativeQueryRef": "道の影響を除いた南北比"
+              "queryRef": "cell_stats.道が北の家と南の家で平均した南北比",
+              "nativeQueryRef": "道が北の家と南の家で平均した南北比"
             }
           ]
         }
@@ -109,7 +109,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'道の影響を除いた南北比'"
+                  "Value": "'道が北の家と南の家で平均した南北比'"
                 }
               }
             },
@@ -280,7 +280,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'道の影響を除いた南北比'"
+                  "Value": "'道が北の家と南の家で平均した南北比'"
                 }
               }
             }

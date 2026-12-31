@@ -55,7 +55,7 @@ for c in r.itertuples():
         continue
     f = lambda k: "分からない" if np.isnan(getattr(c, k)) else f"{getattr(c, k):.2f}倍({getattr(c, k + '_lo'):.2f}〜{getattr(c, k + '_hi'):.2f})"
     print(f"  南北比 {f('ns_all')}  道が東か西の家だけ {f('ns_side')}  {c.ns_all_n}棟")
-    print(f"  道の影響を除いた南北比 {f('sun')}  道の力 {f('street')}")
+    print(f"  道が北の家と南の家で平均した南北比 {f('sun')}  道の力 {f('street')}")
 
 # METADATA ********************
 

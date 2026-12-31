@@ -13,6 +13,9 @@ import numpy as np
 import pandas as pd
 from matplotlib.collections import LineCollection
 from matplotlib.colors import LinearSegmentedColormap, Normalize
+from matplotlib.patches import Wedge
+
+from check_article import both, gsi_flat, ns, wide_ci
 
 ROOT = Path(__file__).parents[1]
 R, OUT = ROOT / "results", ROOT.parent / "images/minami"
@@ -71,17 +74,21 @@ def cells(ax, d, col, norm, size, alpha=1):
 
 def method():
     """どちらに開いた形かを決める手順。形は説明用の絵で、実在の家ではない"""
-    fig = plt.figure(figsize=(9, 4.3))
-    head(fig, "「どちらに開いた家か」は、輪郭の欠けで決める", "上が北。形は説明のための絵で、実在の家ではない", "")
-    shapes = (("L字の家 → 南に開いている", [(0, 0), (6, 0), (6, 2.6), (12, 2.6), (12, 10), (0, 10)]), ("コの字の家 → 南に開いている", [(0, 0), (4, 0), (4, 4), (8, 4), (8, 0), (12, 0), (12, 10), (0, 10)]), ("四角い家 → 数えない", [(0, 0), (12, 0), (12, 10), (0, 10)]))
+    fig = plt.figure(figsize=(11.5, 5))
+    head(fig, "「どちらに開いた家か」は、輪郭を囲む長方形の、空いている側で決める",
+         "上が北。矢印は、建物の重心から長方形の中心へ向かう。真南から左右45度まで(薄い橙)に入れば「南に開いた家」。東、北、西も同じ幅で分ける\n数えるのは、面積40〜300㎡、長方形の65〜93%を埋め、2点が15cm以上離れ、頂点が5個以上の建物。用途は問わない",
+         "形は説明のための絵で、実在の家ではない。凹みがあるかどうかは条件に入れていないので、右から2番目のような形も数える")
+    shapes = (("L字 → 南に開いている", [(0, 0), (6, 0), (6, 2.6), (12, 2.6), (12, 10), (0, 10)]), ("コの字 → 南に開いている", [(0, 0), (4, 0), (4, 4), (8, 4), (8, 0), (12, 0), (12, 10), (0, 10)]),
+              ("凹みの無い五角形 → 南に開いている", [(0, 2.5), (8, 0), (12, 0), (12, 10), (0, 10)]), ("四角形 → 数えない", [(0, 0), (12, 0), (12, 10), (0, 10)]))
     for i, (name, p) in enumerate(shapes):
-        ax = fig.add_axes([0.03 + i * 0.325, 0.08, 0.29, 0.62])
+        ax = fig.add_axes([0.02 + i * 0.245, 0.08, 0.225, 0.62])
         q = np.array(p + p[:1], float)
         k = q[:-1, 0] * q[1:, 1] - q[1:, 0] * q[:-1, 1]
         c = ((q[:-1] + q[1:]) * k[:, None]).sum(0) / (3 * k.sum())
         ax.fill(*q.T, color="#cce3fd", ec=BLUE, lw=2)
         ax.plot([0, 12, 12, 0, 0], [0, 0, 10, 10, 0], "--", color=SUB, lw=1)
-        if i < 2:
+        if i < 3:
+            ax.add_patch(Wedge(c, 8.2, 225, 315, color=ORANGE, alpha=0.16, lw=0))
             m, v = np.array([6, 5]), np.array([6, 5]) - c
             v = v / np.hypot(*v)
             ax.annotate("", c + v * 7.2, c, arrowprops=dict(arrowstyle="-|>", color=ORANGE, lw=2.5, shrinkA=0, shrinkB=0))
@@ -121,16 +128,19 @@ def japan():
 
 def road():
     d = pd.read_csv(R / "gsi/japan_confirm.csv").query("part == '下見に使っていない'").set_index("name")
-    osm = pd.read_csv(R / "overture/world_countries.csv").set_index("country").loc["JPN"]
-    fig = plt.figure(figsize=(8, 4.9))
-    head(fig, "国土地理院の地図では、道が北でも南に開いた家のほうが多い",
-         f"最寄りの道の方角ごとの南北比。当初の下見に重ならない{int(d.cells['ns_all']):,}区画の合計\n( )は棟数。線は95%区間(点より短いものは見えない)\nOpenStreetMap の日本({int(osm.cells):,}区画)では、道が北の家は{osm.sun / osm.street_ns:.2f}倍で、結果が違う", f"{GSI}\n注記の OpenStreetMap の値: {OSM}")
-    ax = fig.add_axes([0.2, 0.19, 0.74, 0.53])
+    wide = {r: wide_ci(gsi_flat[gsi_flat.pilot == 0], ns(r)) for r in "ENWS"}
+    same = {k: (v(both.sum()), *wide_ci(both.reset_index(), v)) for k, v in (("国土地理院", ns("N")), ("OpenStreetMap", ns("N", "_osm")))}
+    fig = plt.figure(figsize=(8, 5.4))
+    head(fig, "国土地理院の地図の合計では、道が北でも南に開いた家のほうが多い",
+         f"最寄りの道の方角ごとの南北比。当初の下見に重ならない{int(d.cells['ns_all']):,}区画の合計。( )は棟数\n線は、約100km四方のまとまりを単位に選び直した95%区間\n両方の地図で400棟以上ある{len(both):,}区画にそろえると、道が北の家は\n"
+         + "、".join(f"{k} {a:.2f}倍({lo:.2f}〜{hi:.2f})" for k, (a, lo, hi) in same.items()) + "で、どちらの区間も1倍をまたぐ", f"{GSI}\n注記の OpenStreetMap の値: {OSM}")
+    ax = fig.add_axes([0.2, 0.18, 0.74, 0.5])
     for y, (k, n) in enumerate((("ns_n", "道が北"), ("ns_e", "道が東"), ("ns_w", "道が西"), ("ns_s", "道が南"))):
+        lo, hi = wide[k[-1].upper()]
         ax.plot([1, d.ratio[k]], [y, y], color=BLUE, lw=2, alpha=0.35)
-        ax.plot([d.lo[k], d.hi[k]], [y, y], color=BLUE, lw=4, solid_capstyle="round")
+        ax.plot([lo, hi], [y, y], color=BLUE, lw=4, solid_capstyle="round")
         ax.plot(d.ratio[k], y, "o", color=BLUE, ms=10, mec="white", mew=2)
-        ax.text(d.ratio[k] * 1.04, y, f"{d.ratio[k]:.2f}倍({d.n[k] / 1e4:,.0f}万棟)", va="center", fontsize=10)
+        ax.text(hi * 1.04, y, f"{d.ratio[k]:.2f}倍({d.n[k] / 1e4:,.0f}万棟)", va="center", fontsize=10)
         ax.text(0.93, y, n, ha="right", va="center", fontsize=11)
     ax.axvline(1, color=SUB, lw=1)
     ratio_axis(ax, [1, 1.5, 2, 2.5, 3])
@@ -166,8 +176,8 @@ def countries():
     south = pd.read_csv(R / "overture/world_cells.csv").groupby("country").cell_y.agg(lambda y: (y < 0).mean() > 0.5)
     fig = plt.figure(figsize=(9, 7.6))
     head(fig, "日本の家は南にも道の側にも開く。イギリスやドイツの家は道の反対側に開く",
-         f"20区画以上ある{len(d)}の国と地域。点の大きさは区画の数。緑は、区画の半分より多くが南半球にある国\n縦軸は、道の影響を除いた南北比。横軸の道の力は、南北に開いた家と東西に開いた家から出した値の平均(幾何平均)", OSM)
-    ax = fig.add_axes([0.1, 0.12, 0.87, 0.71])
+         f"20区画以上ある{len(d)}の国と地域。点の大きさは区画の数。緑は、区画の半分より多くが南半球にある国\n縦軸は、道が北の家の南北比と、道が南の家の南北比の平均。道が家を引く力が北でも南でも同じなら、道の影響は打ち消し合う\n横軸の道の力は、南北に開いた家と東西に開いた家から出した値の平均。どちらの平均も幾何平均", OSM)
+    ax = fig.add_axes([0.1, 0.12, 0.87, 0.69])
     s = 14 + 3.2 * np.sqrt(d.cells)
     jp = d.country == "JPN"
     ax.scatter(d.pull[~jp], d.sun[~jp], s=s[~jp], color=np.where(d.country[~jp].map(south), AQUA, GRAY), edgecolor="white", lw=1)
@@ -181,7 +191,7 @@ def countries():
     ax.axvline(1, color=SUB, lw=1)
     ratio_axis(ax, [0.4, 0.5, 0.7, 1, 1.4, 2])
     ratio_axis(ax, [0.7, 1, 1.4, 2], "y")
-    ax.set(xlabel="← 道の反対側に開く      道の力      道の側に開く →", ylabel="← 北に開く      道の影響を除いた南北比      南に開く →")
+    ax.set(xlabel="← 道の反対側に開く      道の力      道の側に開く →", ylabel="← 北に開く      道が北の家と南の家で平均した南北比      南に開く →")
     return fig
 
 
@@ -207,14 +217,17 @@ def bases():
 
 def north():
     d = pd.read_csv(R / "overture/world_north.csv")
-    fig = plt.figure(figsize=(8, 5.4))
-    head(fig, "日本では、家の形だけで北が分かる",
-         "約5km四方の区画ごとに、欠けのある家だけを無作為に選び、開いた方角の平均を「南」と答えたときの正答率\n区画の中央値。45度以内を当たりとした。1,000軒は、欠けのある家が足りない区画を除く\n日本は国土地理院の地図でもほぼ同じ値になる", OSM)
-    ax = fig.add_axes([0.09, 0.18, 0.62, 0.56])
-    for who, c in (("日本", ORANGE), ("海外の北半球", BLUE), ("海外の南半球", AQUA)):
+    jp = d.set_index(["place", "n"]).loc[("日本", 300)]
+    gsi = pd.read_csv(R / "gsi/japan_north.csv").set_index("n").loc[300]
+    fig = plt.figure(figsize=(8, 5.8))
+    head(fig, "日本の多くの区画では、家の形だけで北が分かる",
+         "南か北に開いた家が400棟以上ある、約5km四方の区画だけで試した。欠けのある家を区画の全体から無作為に選び、\n開いた方角の平均を「南」と答えたときの正答率(区画の中央値)。45度以内を当たりとした\n"
+         f"日本で、300軒で9割以上当たる区画は{jp.south_over90 / jp.cells:.0%}({int(jp.cells):,}のうち{int(jp.south_over90):,})。国土地理院の地図では{gsi.south_over90 / gsi.cells:.0%}\n1,000軒は、欠けのある家が足りない区画を除く", OSM)
+    ax = fig.add_axes([0.09, 0.17, 0.62, 0.53])
+    for who, c in (("日本", ORANGE), ("海外の北半球", BLUE), ("海外の北緯30〜45度", "#84b9f3"), ("海外の南半球", AQUA)):
         q = d[d.place == who].sort_values("n")
         ax.plot(q.n, q.south_median * 100, color=c, lw=2, marker="o", ms=8, mec="white", mew=1.5)
-        ax.text(1120, q.south_median.iloc[-1] * 100, who, va="center", fontsize=10)
+        ax.text(1120, q.south_median.iloc[-1] * 100 + (1.5 if who == "海外の北半球" else -3.5 if who == "海外の北緯30〜45度" else 0), who, va="center", fontsize=10)
     ax.axhline(25, color=SUB, lw=1)
     ax.text(1300, 24.6, "でたらめに答えたとき 25%", va="center", fontsize=9, color=SUB)
     ax.set_xscale("log")

@@ -110,6 +110,8 @@ for region, source in (("japan", "gsi"), ("world", "overture")):
             by = by.agg(cells=("south", "size"), south_median=("south", "median"), sunny_median=("sunny", "median")).reset_index()
             write(by.sort_values("cells", ascending=False, kind="stable"), source, "world_north_countries.csv")
         n["place"] = np.where(n.country == "JPN", "日本", np.where(n.cell_y >= 0, "海外の北半球", "海外の南半球"))
+        # 日本とほぼ同じ緯度の海外。「海外の北半球」の一部なので、行を写して足す
+        n = pd.concat([n, n[(n.country != "JPN") & n.lat_band.isin(["N30", "N35", "N40"])].assign(place="海外の北緯30〜45度")])
         q = lambda p: lambda s: s.quantile(p)
         write(n.groupby(["place", "n"]).agg(cells=("south", "size"), short=("south", lambda s: s.isna().sum()), south_median=("south", "median"), south_q25=("south", q(.25)), south_q75=("south", q(.75)),
                                             south_over90=("south", lambda s: (s >= .9).sum()), sunny_median=("sunny", "median"), sunny_over90=("sunny", lambda s: (s >= .9).sum())).reset_index(), source, f"{region}_north.csv")
