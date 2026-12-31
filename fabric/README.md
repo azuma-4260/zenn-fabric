@@ -146,7 +146,6 @@ FX_WAIT=1500 uv run --with ms-fabric-cli python fabric/tools/fx.py run borders r
 
 結果は `Files/export/` の `world_overture_borders.csv`(組ごと)、`world_overture_borders_summary.csv`(まとめ)、`world_overture_borders_counts.csv`(棟数)、`world_overture_borders_run.csv`(使った線と建物の数)に出る。
 
-
 ### 実行の続きを待つ
 
 `fx.py run` と `fx.py wait` は、手元で待つ秒数を `FX_WAIT` から読み取る。指定しなければ50秒で待つのをやめる。`NotStarted` や `InProgress` で終了したときも、Fabric 側の実行はそのまま続く。
