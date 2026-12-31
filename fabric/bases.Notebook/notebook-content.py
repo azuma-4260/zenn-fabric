@@ -110,9 +110,9 @@ for kind in ("us", "sdf"):
                 d = r[(r.kind == kind) & (r.place == pl) & r.house.isin(houses)]
                 t = pick(d, rd)
                 q, lo, hi = boot_ratio(t.S, t.N)
-                drop = [boot_ratio(*pick(d[d.name != nm], rd)[["S", "N"]].to_numpy().T, times=1)[0] for nm in d.name.unique()] if pl == "in" else [np.nan]
+                drop = pd.Series([boot_ratio(*pick(d[d.name != nm], rd)[["S", "N"]].to_numpy().T, times=1)[0] for nm in d.name.unique()] if pl == "in" else [], dtype=float)
                 rows.append({"kind": kind, "size": size, "roads": roads, "place": pl, "south": int(t.S.sum()), "north": int(t.N.sum()), "ratio": q, "lo": lo, "hi": hi,
-                             "facilities": d.name.nunique(), "drop_one_min": np.nanmin(drop + [np.inf]), "drop_one_max": np.nanmax(drop + [-np.inf]),
+                             "facilities": d.name.nunique(), "drop_one_min": drop.min(), "drop_one_max": drop.max(),
                              "no_road": float(d[d.road_dir == "X"].n.sum() / max(1, d.n.sum())), "houses": int(d.n.sum())})
 t = r[r.open_dir.isin(["S", "N"])].assign(side=lambda d: d.road_dir.isin(["E", "W"]))
 for k, d in t.groupby(["kind", "name", "place", "house"]):

@@ -565,7 +565,7 @@ def group_stats(c, times=2000, seed=1):
         lo, hi = (np.nan, np.nan) if d is None else np.exp(np.nanquantile(d, [0.025, 0.975]))
         v = c[k].dropna() if k in c else pd.Series(dtype=float)
         rows.append({"name": k, "cells": len(c), "n": m, "ratio": np.exp(e), "lo": lo, "hi": hi, "median": v.median(), "cells_over_1": int((v > 1).sum()), "cells_with_ratio": len(v)})
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan)
 
 
 def group_stats_counts(c, pairs, times=2000, seed=1):
@@ -588,7 +588,7 @@ def group_stats_counts(c, pairs, times=2000, seed=1):
             lo, hi = (np.nan, np.nan) if m_cells <= 1 else np.exp(np.nanquantile(draws[k], [0.025, 0.975]))
             v = c[k].dropna() if k in c else pd.Series(dtype=float)
             rows.append({"name": k, "cells": m_cells, "n": int(sa + sb), "ratio": np.exp(e), "lo": lo, "hi": hi, "median": v.median(), "cells_over_1": int((v > 1).sum()), "cells_with_ratio": len(v)})
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan)
 
 # METADATA ********************
 
