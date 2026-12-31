@@ -31,7 +31,7 @@ table cell_stats
 	measure '数えた家(道が東か西)' = SUM(cell_stats[S_E]) + SUM(cell_stats[S_W]) + SUM(cell_stats[N_E]) + SUM(cell_stats[N_W])
 		formatString: #,##0"棟"
 
-	/// √(道が北の家の南北比 × 道が南の家の南北比)。道が家を引く力が北でも南でも同じなら、道の影響は打ち消し合う
+	/// √(道が北の家の南北比 × 道が南の家の南北比)。道が家を引く力が北でも南でも同じで、ほかの条件もそろっていれば、道の影響は打ち消し合う
 	measure 道が北の家と南の家で平均した南北比 =
 			VAR _north = DIVIDE(SUM(cell_stats[S_N]), SUM(cell_stats[N_N]))
 			VAR _south = DIVIDE(SUM(cell_stats[S_S]), SUM(cell_stats[N_S]))
