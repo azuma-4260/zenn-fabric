@@ -9,8 +9,8 @@ check = runpy.run_path(str(Path(__file__).parents[1] / "tools/check_article.py")
 bad_text, DOCS, ART, TOP, RES = (check[k] for k in ("bad_text", "DOCS", "ART", "TOP", "RES"))
 # 書き換えを見逃してよい所。check_article.py の NOT_RESULT が広がったら失敗するように、読み込まずにここでも書く
 MAY_MISS = re.compile(r"""
-    \]\([^)\s]*\)                 # リンク先と画像の場所
-    | https?://[^\s)`]+           # URL
+    \]\([^)\s、。]*\)               # リンク先と画像の場所
+    | https?://[A-Za-z0-9_./#%?=&~:+-]+ # URL
     | issue\ \#\d+                # issue の番号
     | ^\#\#\ [1-9]\.(?=\ )        # 節の見出しの番号
     | (?<!\d)[1-9]節              # 節を指す言葉
@@ -39,6 +39,8 @@ def test_every_number_is_checked(doc):
     (RES, "| | 外国人10%以上 | 同じ市区町村の5%未満 |", "| | 同じ市区町村の5%未満 | 外国人10%以上 |"),
     (RES, "その97%で南が北より多い", "その97%で北が南より多い"),
     (RES, "米軍基地の中の931棟", "自衛隊の施設の中の931棟"),
+    (RES, "※道が北か南の家だけ", "※道が東か西の家だけ"),
+    (TOP, "日本の家は道の側に(33%対20%)、イギリスの家は", "イギリスの家は道の側に(33%対20%)、日本の家は"),
     (ART, "| 国 | 道の側に開いた家 | 道の反対側に開いた家 |", "| 国 | 道の反対側に開いた家 | 道の側に開いた家 |"),
     (ART, "| 選んだ軒数 | 日本 | 海外の北半球 |", "| 選んだ軒数 | 海外の北半球 | 日本 |"),
 ])
@@ -48,6 +50,14 @@ def test_rejects_swapped_meaning(doc, old, new):
     assert bad_text(doc, DOCS[doc].replace(old, new))
 
 
+@pytest.mark.parametrize("label", ["| 南北比の差 |", "| その周り1.5km |"])
+def test_rejects_swapped_rows(label):
+    """同じ名前の行が2つあるとき、入れ替わりを見つける"""
+    one, two = (line for line in DOCS[RES].split("\n") if line.startswith(label))
+    assert bad_text(RES, DOCS[RES].replace(one, "\0").replace(two, one).replace("\0", two))
+
+
 @pytest.mark.parametrize("doc", [ART, TOP, RES])
 def test_new_number_must_be_checked(doc):
     assert bad_text(doc, DOCS[doc] + "\n新しく足した値は7.89倍、棟数は12345\n")
+    assert bad_text(doc, DOCS[doc] + "\n参照先は https://example.com/、南北比は7.89倍\n")
