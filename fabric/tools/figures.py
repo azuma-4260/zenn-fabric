@@ -23,7 +23,7 @@ DIV = LinearSegmentedColormap.from_list("div", ["#0e3d7e", "#257de0", "#84b9f3",
 mpl.rcParams.update({"font.family": next(([f] for f in ("Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic") if f in mpl.font_manager.get_font_names()), ["sans-serif"]), "font.size": 11, "text.color": INK, "axes.labelcolor": SUB, "xtick.color": SUB, "ytick.color": SUB,
                      "axes.edgecolor": GRID, "axes.spines.top": False, "axes.spines.right": False, "axes.unicode_minus": False, "savefig.dpi": 200, "figure.facecolor": "white"})
 GSI = "国土地理院 最適化ベクトルタイル(2026年11月26日版)を加工して作成"
-OSM = "© OpenStreetMap contributors, Overture Maps Foundation(2026-12-16.0、ODbL)を加工して作成"
+OSM = f"© OpenStreetMap contributors, Overture Maps Foundation({pd.read_csv(R / 'overture/world_group.csv').version[0]}、ODbL)を加工して作成"
 NE = "国の境目: Made with Natural Earth"
 
 

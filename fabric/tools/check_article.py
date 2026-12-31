@@ -14,7 +14,6 @@ ROOT = Path(__file__).parents[2]
 R = ROOT / "fabric/results"
 ART, TOP, RES, RUN, TAB = "article/draft.md", "README.md", "idea/plan/result.md", "fabric/README.md", "fabric/results/README.md"
 DOCS = {k: (ROOT / k).read_text() for k in (ART, TOP, RES, RUN, TAB)}
-GSI_VERSION, OSM_VERSION = "8f362ed1d08130b73c6936bc72d0fc76-2015", "2026-12-16.0"
 # 時間と読んだ量は、Fabric の実行記録を書き写した result.md の7節の表を元にする
 RUNS = {m[1]: (m[2], m[3]) for m in re.finditer(r"^\| (\S+) \| \S+ \| (\S+) \|.*\| ([\d.]+GB) \|$", DOCS[RES], re.M)}
 
@@ -35,6 +34,7 @@ kagawa_counts, kagawa_group = ({k: pd.read_csv(R / k / f"kagawa_{t}.csv") for k 
 w = pd.read_csv(R / "overture/world_countries.csv").set_index("country")
 w["pull"] = (w.street_ns * w.street_ew) ** 0.5
 big = w[w.cells >= 20]
+GSI_VERSION, OSM_VERSION = g.version.iloc[0], wg.version.iloc[0]
 JP, KR, HU, AU, NZ, MW, ZM, ZW = (big.loc[k] for k in ("JPN", "KOR", "HUN", "AUS", "NZL", "MWI", "ZMB", "ZWE"))
 
 bp = pd.read_csv(R / "overture/world_borders.csv", keep_default_na=False, na_values=[""]).query("measure == 'ns' and kind == 'border'")
