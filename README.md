@@ -41,7 +41,7 @@ Azure に公開されているこの地図を写しを作らずに読み、国�
 
 ## 次にやること
 1. 書き手が [記事の下書き](article/draft.md) を確かめ、公開と応募を決める。
-2. 余裕があれば、Power BI の画面と、国境の両側の比較。
+2. 余裕があれば、国境の両側の比較。
 
 日程と、うまくいかないときの対応は [企画書](idea/plan/plan.md) にある。
 
@@ -74,6 +74,7 @@ Azure に公開されているこの地図を写しを作らずに読み、国�
 | [idea/plan/result.md](idea/plan/result.md) | **本集計の結果** |
 | [idea/plan/check/fabric.md](idea/plan/check/fabric.md) | 試用版の容量、読み方、手元との照合の記録 |
 | [fabric/](fabric/README.md) | **Fabric で動かすもの**と再現の手順、集計表 |
+| [Power BI の画面](fabric/README.md#power-bi-の画面) | 世界地図と日本地図から場所を選べる画面。見るための条件も書いた |
 | [images/minami/](images/minami) | 記事の図。[figures.py](fabric/tools/figures.py) が作る |
 | [idea/note.md](idea/note.md) | 下見の記録1。本筋、世界の町、米軍基地 |
 | [idea/derive/note.md](idea/derive/note.md) | 下見の記録2。日当たりか道か、外国人の多い街、北を当てる、国境 |
