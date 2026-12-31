@@ -113,6 +113,8 @@ def gsi_blobs():
     leaf = {i: {e.tile_id: e for e in deserialize_directory(fetch(GSI, h["leaf_directory_offset"] + root[i].offset, root[i].length))}
             for i in np.unique(np.searchsorted(ids, tid, "right") - 1)}
     J = [(leaf[i][t], x, y) for t, i, (x, y) in zip(tid.tolist(), np.searchsorted(ids, tid, "right") - 1, T) if t in leaf[i]]
+    if not J:
+        sys.exit("この範囲には国土地理院のタイルが無い")
     J.sort(key=lambda j: j[0].offset)
     # 隣り合うタイルをまとめて取り、サーバーへの要求を減らす
     G = [[J[0]]]
