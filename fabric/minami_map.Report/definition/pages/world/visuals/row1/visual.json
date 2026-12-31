@@ -4,10 +4,10 @@
   "position": {
     "x": 944,
     "y": 401,
-    "z": 9,
+    "z": 10,
     "width": 312,
     "height": 57,
-    "tabOrder": 9
+    "tabOrder": 10
   },
   "visual": {
     "visualType": "cardVisual",
@@ -109,7 +109,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'数えた家'"
+                  "Value": "'数えた家(道が東か西の家だけ)'"
                 }
               }
             },
@@ -280,7 +280,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'数えた家'"
+                  "Value": "'数えた家(道が東か西の家だけ)'"
                 }
               }
             }

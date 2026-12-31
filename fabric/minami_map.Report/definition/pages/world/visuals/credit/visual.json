@@ -1,6 +1,6 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.9.0/schema.json",
-  "name": "world_source",
+  "name": "world_credit",
   "position": {
     "x": 24,
     "y": 670,
@@ -19,7 +19,49 @@
               {
                 "textRuns": [
                   {
-                    "value": "世界全体では重なる点を間引いて描き、国や地域で絞ると全部の点を描く。建物と道路: © OpenStreetMap contributors, Overture Maps Foundation(2026-12-16.0)を加工して作成。この集計は ODbL 1.0 で公開(openstreetmap.org/copyright)。国の境目: Made with Natural Earth",
+                    "value": "世界全体では一部の点(1万点まで)だけを描く。国や地域で絞ると、残りの点も出る。",
+                    "textStyle": {
+                      "fontFamily": "Segoe UI",
+                      "fontSize": "8pt",
+                      "color": "#666666"
+                    }
+                  },
+                  {
+                    "value": "建物と道路: © ",
+                    "textStyle": {
+                      "fontFamily": "Segoe UI",
+                      "fontSize": "8pt",
+                      "color": "#666666"
+                    }
+                  },
+                  {
+                    "value": "OpenStreetMap contributors",
+                    "textStyle": {
+                      "fontFamily": "Segoe UI",
+                      "fontSize": "8pt",
+                      "color": "#666666"
+                    },
+                    "url": "https://www.openstreetmap.org/copyright"
+                  },
+                  {
+                    "value": ", Overture Maps Foundation を加工して作成。この集計は ",
+                    "textStyle": {
+                      "fontFamily": "Segoe UI",
+                      "fontSize": "8pt",
+                      "color": "#666666"
+                    }
+                  },
+                  {
+                    "value": "ODbL 1.0",
+                    "textStyle": {
+                      "fontFamily": "Segoe UI",
+                      "fontSize": "8pt",
+                      "color": "#666666"
+                    },
+                    "url": "https://opendatacommons.org/licenses/odbl/1-0/"
+                  },
+                  {
+                    "value": " で公開。国の境目: Made with Natural Earth",
                     "textStyle": {
                       "fontFamily": "Segoe UI",
                       "fontSize": "8pt",
@@ -113,7 +155,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'世界全体では重なる点を間引いて描き、国や地域で絞ると全部の点を描く。建物と道路: © OpenStreetMap contributors, Overture Maps Foundation(2026-12-16.0)を加工して作成。この集計は ODbL 1.0 で公開(openstreetmap.org/copyright)。国の境目: Made with Natural Earth'"
+                  "Value": "'世界全体では一部の点(1万点まで)だけを描く。国や地域で絞ると、残りの点も出る。建物と道路: © OpenStreetMap contributors, Overture Maps Foundation を加工して作成。この集計は ODbL 1.0 で公開。国の境目: Made with Natural Earth'"
                 }
               }
             }
