@@ -37,6 +37,37 @@
 - 香川県の周りも除いた値: `pilot` が0の区画から、`cell_x` が2669〜2688で `cell_y` が680〜691の区画を除いて合計する。
 - 2つの地図で場所をそろえた値: `world_counts.csv` にも同じ番号がある区画だけを合計する。
 
+## 約100km四方のまとまりで出した区間(`world_countries_wide.csv`、`world_latitude_wide.csv`、`japan_density.csv`)
+
+[wide.py](../tools/wide.py) が、上の `*_counts.csv` と `*_cells.csv` だけから作る。近くの区画は似やすいので、約100km四方のまとまりを単位に選び直して、95%区間(`_lo`、`_hi`)を出す。まとまりが5つに満たない行と、選び直した中に0棟があって比を決められない回が混ざる行は、区間を空欄にする。`world_countries.csv` と `world_latitude.csv` の区間は、区画どうしが無関係だとみなした値で、多くの国ではこれより狭い。まとまりの少ない国では、逆にこちらの区間のほうが狭いこともある。比そのものは同じ。
+
+| 表 | 中身 |
+|---|---|
+| `world_countries_wide.csv` | 国別 |
+| `world_latitude_wide.csv` | 緯度別。`countries` は、その緯度に10区画以上ある国と地域の数。`countries_over_1` は、そのうち南北比(`ns_side`)が1倍より大きい数。`country_median` は、その国々の南北比の中央値 |
+| `japan_density.csv` | 日本の区画を、南か北に開いた棟数の少ない順に並べ、棟数の合計で4等分した表。`gsi/` は下見に重なる区画を除いた4,219区画、`overture/` は1,590区画 |
+
+| 列 | 意味 |
+|---|---|
+| `blocks` | 約100km四方のまとまりの数 |
+| `ew_over_ns` | 東西の偏りの大きさ ÷ 南北の偏りの大きさ。偏りの大きさは、比が1倍から何倍離れているか(0.5倍と2倍は同じ大きさ)。1倍より大きければ、東西の偏りのほうが大きい |
+| `quarter` | 1が、棟数の一番少ない区画の組。4が一番多い組 |
+| `n_min` `n_max` | 組の中の、1区画の棟数(南か北に開いた家)の最小と最大 |
+| `cells_north_under_1` `blocks_north_under_1` | 道が北にある家の南北比が1倍を下回る区画の数、まとまりの数 |
+| `largest_block` | 組の棟数のうち、一番棟数の多いまとまりが占める割合 |
+
+## ハンガリーの家の輪郭(`hungary_outlines.csv`)
+
+記事の図 `8_hungary.png` に描いた3か所の建物と道路。[outlines.py](../tools/outlines.py) が、公開中の Overture の地図から取り出す。場所の選び方も `outlines.py` に書いた。Overture の版の公開が終わると、作り直せなくなる。
+
+| 列 | 意味 |
+|---|---|
+| `place` `cell_y` `cell_x` | 何番目の場所か / 区画の番号 |
+| `south` `west` | 描いた0.005度四方の、南西の角 |
+| `kind` | `building` は建物、`road` は道路 |
+| `open_dir` `road_dir` | 開いた方角 / 最寄りの道の方角。数えない建物では、どちらも空欄。25m以内に道が無ければ `road_dir` だけが空欄 |
+| `lon_lat` | 輪郭か線の、経度と緯度の並び |
+
 ## 北当て(`japan_north.csv`、`world_north.csv`)
 
 南か北に開いた建物が400棟以上ある区画だけで試した正答率を、場所(`place`)と、選んだ軒数(`n`)ごとにまとめた表。`海外の北緯30〜45度` は `海外の北半球` の一部なので、足し合わせると二重に数える。`south_median` は区画の中央値、`south_q25` と `south_q75` は四分位、`south_over90` は9割以上当たった区画の数、`short` は欠けのある建物が `n` 軒に足りない区画の数。

@@ -216,6 +216,8 @@ Fabric の `aggregate` ノートブックは、建物が開いた方角と最寄
 |---|---|
 | `fx.py get Files/export/名前.csv 手元/名前.csv` | Fabric が書き出した CSV の写し |
 | `summarize.py 手元のフォルダ` | 香川、全国、全世界の `*_cells.csv` から、国別・緯度別の集計表と、開いた方角と道の方角ごとの棟数の表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる。海外の北半球のうち、北緯30〜45度だけの値も出す。世界の300軒の正答率は、国別にもまとめる。国境の両側の表は、そのまま写す |
+| `wide.py` | [results/](results/README.md) の区画別の棟数から、約100km四方のまとまりで出した国別・緯度別の95%区間と、日本の区画を家の多さで分けた表を作る。`summarize.py` を動かし直したら、続けて動かす |
+| `outlines.py` | 公開中の Overture の地図から、ハンガリーの3か所の家の輪郭を取り出す。`duckdb` を使う |
 | `figures.py` | [results/](results/README.md) の集計表から [images/minami/](../images/minami) の図を作る。図に書く Overture の版は、`world_group.csv` の `version` 列から取る |
 | `check_article.py` | [記事の下書き](../article/draft.md)、[README.md](../README.md)、[結果](../idea/plan/result.md) の数字が、集計表と合っているかの確認。照合していない数字が残っていても失敗する。集計表に無い数字は、理由を付けて `KNOWN` に入れる。公開表の `inf` と、記事が参照する画像も確かめる |
 
