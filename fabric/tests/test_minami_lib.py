@@ -317,3 +317,21 @@ def test_group_stats_counts_matches_group_stats():
         assert abs(g2.ratio[k] - g1.ratio[k]) < 1e-12
         assert abs(g2["median"][k] - g1["median"][k]) < 1e-12
         assert abs(g2.lo[k] - g1.lo[k]) < 0.01 and abs(g2.hi[k] - g1.hi[k]) < 0.01
+
+
+def test_group_stats_does_not_depend_on_chunks():
+    """小分けにして選び直しても、選んだ回数の表を一度に作ったときと同じ値になる"""
+    import pandas as pd
+    r = np.random.default_rng(9)
+    c = pd.DataFrame(r.integers(0, 50, (25_000, 20)), columns=lib["COUNTS"])  # 800回ずつに分かれる
+    got = lib["group_stats"](c).set_index("name")
+    draw = np.random.default_rng(1).multinomial(len(c), np.full(len(c), 1 / len(c)), size=2000)
+    for k in ("ns_all", "ew_side"):
+        a, b = lib["_pick"](c, k)
+        assert got.loc[k, ["lo", "hi"]].tolist() == np.exp(np.quantile(np.log((draw @ a) / (draw @ b)), [0.025, 0.975])).tolist()
+
+
+@pytest.mark.parametrize("bbox", ["34.00,133.45,34.60,134.45", "134.45,34.00,133.45,34.60", "133.45,34.60,134.45,34.00"])
+def test_box_in_wrong_order_is_rejected(bbox):
+    with pytest.raises(ValueError, match="西,南,東,北"):
+        lib["box_cells"](bbox)
