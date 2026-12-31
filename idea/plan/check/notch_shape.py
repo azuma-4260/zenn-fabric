@@ -1,7 +1,7 @@
 """「欠けのある建物」に、凹みの無い形や住宅でない建物がどれだけ混ざり、南北比がどう変わるかを、少数の区画で確かめる。
 区画は、公開した区画別の表から、国ごとに乱数の種1で選ぶ。凹みは、輪郭が凸包の何割を欠いているかで見る。
 条件を満たす直角のL字は、凸包の3.6%以上を必ず欠くので、3.6%に届かない形を「凹みがほとんど無い」とする。
-uv run --with numpy --with pandas --with pyarrow --with scipy --with shapely --with duckdb --with pmtiles python idea/plan/check/notch_shape.py [gsi か、JPN などの国の符号] [区画の数]
+uv run --with numpy --with pandas --with pyarrow --with scipy --with shapely --with duckdb --with pytz --with pmtiles python idea/plan/check/notch_shape.py [gsi か、JPN などの国の符号] [区画の数]
 """
 import functools
 import gzip
@@ -100,7 +100,11 @@ def say(name, q):
     print(f"{who} {name}: {len(q):,}棟({len(q) / len(d):.1%}) 南{s:,} 北{n:,} 南北比 {s / n if n else np.nan:.2f}")
 
 
-print(who, "区画", list(zip(t.cell_y, t.cell_x)), "公開表の南か北に開いた棟数", int(t.ns_all_n.sum()), "ここで数えた棟数", int(d.side.isin(["S", "N"]).sum()))
+here = d[d.side.isin(["S", "N"])]
+mine, public = here.groupby([lib["cell_of"](here.lat), lib["cell_of"](here.lon)]).size().to_dict(), t.set_index(["cell_y", "cell_x"]).ns_all_n.to_dict()
+if mine != public:
+    sys.exit(f"{who}: 南か北に開いた棟数が公開表と違う区画がある。ここ {mine}、公開表 {public}")
+print(who, "南か北に開いた棟数は、どの区画も公開表と同じ", public)
 say("全部", d)
 say("凹みがある", d[d.dent >= DENT])
 say("凹みがほとんど無い", d[d.dent < DENT])
