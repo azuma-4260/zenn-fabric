@@ -210,10 +210,11 @@ def test_mesh_code_matches_pilot():
     assert [str(v) for v in lib["mesh_code"](lon, lat)] == [ns["mesh"](a, b) for a, b in zip(lat, lon)]
 
 
-def test_road_side_is_not_biased_by_the_notch():
+@pytest.mark.parametrize("seed", [1, 2, 3, 8])
+def test_road_side_is_not_biased_by_the_notch(seed):
     """欠けの向きと道が無関係な町では、道の力は1倍になる。
-    建物の位置を頂点の平均にすると、欠けた側へ寄って約1.3倍以上の見かけの力が出る(下見の失敗)"""
-    r = np.random.default_rng(8)
+    建物の位置を頂点の平均にすると、欠けた側へ寄って見かけの力が出る(下見の失敗)。範囲は記事に書いた値"""
+    r = np.random.default_rng(seed)
     k, rings = KX * math.cos(math.radians(35)), []
     for i in range(12000):
         w, h, a, b = r.uniform(8, 14), r.uniform(8, 14), r.uniform(2, 5), r.uniform(2, 5)
@@ -231,8 +232,8 @@ def test_road_side_is_not_biased_by_the_notch():
         return math.sqrt(n["SS"] / n["NS"] / (n["SN"] / n["NN"]))
 
     corners = np.array([np.mean(g[:-1], axis=0) for g in rings])
-    assert abs(force(d.lon, d.lat) - 1) < 0.08
-    assert force(*corners.T) > 1.25
+    assert 0.97 <= round(force(d.lon, d.lat), 2) <= 1.01
+    assert 1.43 <= round(force(*corners.T), 2) <= 1.49
 
 
 def test_quadrilateral_under_6_points_is_skipped():
