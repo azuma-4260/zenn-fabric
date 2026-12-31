@@ -125,12 +125,12 @@ FX_WAIT=3600 uv run --with ms-fabric-cli python fabric/tools/fx.py run minami \
 全国と全世界の両方が `Completed` になったら、表定義と画面をこの順に取り込む。どちらも試用版の中に作られ、追加の費用はかからない。
 
 ```sh
-python3 fabric/tools/make_report.py
 uv run --with ms-fabric-cli python fabric/tools/fx.py deploy minami_cells minami_map
 uv run --with ms-fabric-cli --with pandas python fabric/tools/check_map.py
 ```
 
 - ワークスペースとレイクハウスの ID は `fx.py` の `WS` と、`minami` という名前のレイクハウスから埋めるので、手で替えなくてよい。
+- 画面の文や並びを変えるときは、`minami_map.Report/` ではなく [make_report.py](tools/make_report.py) を直し、`python3 fabric/tools/make_report.py` で作り直してから取り込む。
 - `check_map.py` は、画面と同じ絞り込みで表定義に問い合わせ、公開した集計表と合うかを確かめる。地図の版が違えば、値も変わる。
 - 画面は Fabric のワークスペースで `minami_map` を開く。何が見えるかと、ほかの人が見るための条件は「[Power BI の画面](#power-bi-の画面)」に書いた。
 
@@ -149,15 +149,21 @@ FX_WAIT=1800 uv run --with ms-fabric-cli python fabric/tools/fx.py wait minami "
 
 ![世界地図のページ。右に、選んだ場所の南北比、95%区間、数えた家の数が並ぶ](../images/power-bi/world.png)
 
+![日本地図のページ](../images/power-bi/japan.png)
+
+世界の画像: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Overture Maps Foundation(`2026-12-16.0`、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/))を加工して作成。日本の画像: 出典:国土地理院ウェブサイト(https://github.com/gsi-cyberjapan/optimal_bvmap)。国土地理院 最適化ベクトルタイルを加工して作成。国の境目はどちらも Made with Natural Earth。
+
 | ページ | 地図 | 点の色にした値 |
 |---|---|---|
-| 世界 | OpenStreetMap(`region = world`) | 最寄りの道が東か西にある家だけの南北比。記事の世界地図と同じ |
-| 日本 | 国土地理院(`region = japan`) | 全部の家の南北比。記事の日本地図と同じ |
+| 世界 | OpenStreetMap(`region = world`、`source = overture`) | 最寄りの道が東か西にある家だけの南北比。記事の世界地図と同じ |
+| 日本 | 国土地理院(`region = japan`、`source = gsi`) | 全部の家の南北比。記事の日本地図と同じ |
 
 - 点を1つ押すと、右側の値がその区画のものに替わる。世界のページでは、国や地域でも絞れる。何も選ばないと、載っている区画の合計が出る。
 - 載せたのは、南か北に開いた家が400棟以上ある区画だけ(世界29,595、日本4,451)。
 - 比は、選んだ場所の棟数を合計してから割る。95%区間は区画ごとに計算してあるので、1区画を選んだときだけ出る。
-- 地図は、横を経度、縦を緯度にした散布図で描いている。散布図に描ける点は1万個までなので、世界全体では重なる点が間引かれる。国や地域で絞ると、一番多いアメリカの7,215区画でも全部の点が出る。間引かれるのは点だけで、右側の値は全区画から計算する。
+- 地図は、横を経度、縦を緯度にした散布図で描いている。散布図に描ける点は[1万個まで](https://learn.microsoft.com/en-us/power-bi/visuals/power-bi-data-points)なので、世界全体では29,595区画のうち1万点だけが描かれる。Overture `2026-12-16.0` の集計では、区画が一番多いアメリカ(7,215)で絞っても全部の点が出た。フランス(3,493)と日本(1,590)でも確かめた。省かれるのは点だけで、右側の値は全区画から計算する。
+- 点の色は、丸める前の値で決める。1.00倍と表示される区画でも、わずかに1倍を超えれば赤、下回れば青になる。
+- 右下の「地図の版」は、集計表に残した版の番号。別の版で集計し直すと、ここも替わる。
 - Azure Maps の地図は使っていない。このワークスペース(Japan West)では「データを地域の外で処理できる」というテナントの設定を管理者が有効にしないと表示されず、設定は変えなかったため。
 
 ### 見るための条件
@@ -166,11 +172,11 @@ FX_WAIT=1800 uv run --with ms-fabric-cli python fabric/tools/fx.py wait minami "
 | 見る人 | 要るもの |
 |---|---|
 | ワークスペースの持ち主 | Power BI の Pro、Premium Per User(PPU)、個人用の試用のどれか。Fabric の試用を始めると、PPU が無い人には[個人用の試用も付く](https://learn.microsoft.com/en-us/fabric/fundamentals/fabric-trial) |
-| 持ち主が招いた人 | 上と同じライセンス。容量が [F64 より小さいと、見るだけの人にも要る](https://learn.microsoft.com/en-us/fabric/enterprise/licenses)(この試用版は F4)。加えて、レポートと表定義を読む権限と、レイクハウスの `Read` と `ReadAll`。ワークスペースの[閲覧者の役割だけでは、レイクハウスの表を読めない](https://learn.microsoft.com/en-us/fabric/fundamentals/direct-lake-security-integration) |
+| 持ち主が招いた人 | 上と同じライセンス。容量が [F64 より小さいと、見るだけの人にも要る](https://learn.microsoft.com/en-us/fabric/enterprise/licenses)(この試用版は F4)。加えて、レポートと表定義を読む権限と、レイクハウスの表を読む権限。ワークスペースの[閲覧者の役割だけでは、レイクハウスの表を読めない](https://learn.microsoft.com/en-us/fabric/fundamentals/direct-lake-security-integration)。`ReadAll` を付けると `building` などほかの表も読めるようになるので、画面だけを見せるなら、OneLake のセキュリティの役割で `cell_stats` だけを読めるようにする。組織の外の人には、管理者が外部への共有を許し、その人がゲストとしてサインインすることも要る |
 | 記事の読者 | 持ち主の画面は開けない。上の手順で、自分のワークスペースに同じ画面を作る。作らない人は、記事の図と[集計表](results/README.md)を見る |
 
 - 試用は60日で終わる。終わると、レイクハウスを読めなくなるので画面も使えない。
-- サインインしなくても見られるようにする「[Web に公開](https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-publish-to-web)」は使っていない。公開すると誰でも開けるようになるので、使うときは書き手の確認を取る。持ち主の Pro か PPU と、管理者の許可が要る。この表定義で使えるかは試していない。
+- サインインしなくても見られるようにする「[Web に公開](https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-publish-to-web)」は使っていない。公開すると誰でも開けるようになるので、使うときは書き手の確認を取る。画面に出していない列まで読めるようになる。持ち主の Pro か PPU、表定義を編集する権限、レポートを再共有する権限、管理者の許可が要る。公式の文書は、見る人の権限で表を読む(シングル サインオンの)表定義を対象外としている。`minami_cells` は今この形なので、使うには読み込みに使うアカウントを固定する必要がありそうだが、試していない。
 
 ## つまずいた所
 - **ショートカットのフォルダを Spark で開くと、一覧が終わらない。** Overture の置き場は階層つき(ADLS Gen2)で、Blob 型のショートカットではフォルダの中に自分自身が見えた。ADLS Gen2 型のショートカットは、匿名の接続では作れなかった。そこで、ファイル名だけを公開の置き場の一覧から取り、中身はショートカットから読んでいる。
