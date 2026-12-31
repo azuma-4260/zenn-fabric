@@ -163,7 +163,7 @@ from_us = {k: p(d.side_n[d.country == "USA"].sum() / d.side_n.sum()) for k, d in
 s35 = abroad[abroad.lat_band == "S35"]
 from_anz = p(s35.side_n[s35.country.isin(["AUS", "NZL"])].sum() / s35.side_n.sum())
 no_us = {k: x((d.S_E + d.S_W).sum() / (d.N_E + d.N_W).sum()) for k, d in abroad[abroad.country != "USA"].groupby("lat_band")}
-no_road_jp, no_road_abroad = no_road(osm_flat[osm_flat.country == "JPN"]), no_road(abroad)
+no_road_jp, no_road_abroad, no_road_bands = no_road(osm_flat[osm_flat.country == "JPN"]), no_road(abroad), no_road(abroad[abroad.lat_band.isin(["N30", "N35", "N40", "S35"])])
 assert all(big.ns_side_lo[k] < JP.ns_side_hi and big.ns_side_hi[k] > JP.ns_side_lo for k in ("KOR", "ROU", "SRB", "BGR", "MDA")), "記事と結果に挙げた国の95%区間は、日本と重なる"
 osm_cells, osm_north = f"{int(JP.cells):,}区画", x(JP.sun / JP.street_ns)
 rank = int((big.ns_side > JP.ns_side).sum()) + 1
@@ -211,10 +211,10 @@ WANT = {
         f"韓国({hit_in['KOR']})やハンガリー({hit_in['HUN']})", f"イギリスは{hit_in['GBR']}、アメリカは{hit_in['USA']}", f"ニュージーランドでは{hit_in['NZL']}",
         f"約{p(notch_gsi)}、OpenStreetMap の日本では約{p(notch_osm)}", f"それぞれ{walk}を見る計算", f"南北比が{x(c.ratio['ns_side'])}で、この計算の{x(c.ratio['sun'])}とは",
         f"{cells}を約100km四方のまとまりごとに選び直すと、{x(g.ratio['ns_all'])}の95%区間は{wide_all}倍に", f"多く**なりました({x(N)}。約100km四方のまとまりで選び直した95%区間は{wide_north}倍)",
-        f"道が東か西にある家の南北比{x(side)}が", f"道が北なら{x(pull_n)}、南なら{x(pull_s)}となり", f"もとの南北比が{x(side)}ではない", f"道が北の家が{x(N)}になるように混ぜると、道が南の家は{x(mixed_s)}になる計算です。実際の{x(S)}に近い", f"√(N × S) は{x(side)}よりも1倍に近づきます。{x(c.ratio['sun'])}は、",
+        f"道が東か西にある家の南北比{x(side)}が", f"北にあれば{half_up(pull_n, 2)}分の1に下げ、南にあれば{x(pull_s)}に", f"もとの南北比が{x(side)}ではない", f"道が北の家が{x(N)}になるように混ぜると、道が南の家は{x(mixed_s)}になる計算です。実際の{x(S)}に近い", f"√(N × S) は{x(side)}よりも1倍に近づきます。{x(c.ratio['sun'])}は、",
         f"開いていた{int(one.to_numpy().sum())}棟のうち、{int(two.to_numpy().sum())}棟は", f"除いた{int(rest.sum())}棟では{x(rest.south / rest.north)}でした",
-        f"{x(f.ratio)}は{x(f.mate_ratio)}の{half_up(f.ratio_of_ratio, 3)}倍(95%区間 {half_up(f.rr_lo, 3)}〜{half_up(f.rr_hi, 3)})に当たり、約{p(1 - f.ratio_of_ratio)}小さい",
-        f"北緯30〜35度では使った家の{from_us['N30']}、35〜40度では{from_us['N35']}が", f"アメリカを除くと{no_us['N30']}と{no_us['N35']}に", f"南緯35〜40度では、{from_anz}が", f"日本で{no_road_jp}、海外で{no_road_abroad}でした", f"南か北に開いた家は、{few}の区画で400棟に",
+        f"割ると{half_up(f.ratio_of_ratio, 3)}倍(95%区間 {half_up(f.rr_lo, 3)}〜{half_up(f.rr_hi, 3)})で、外国人の多い地域のほうが約{p(1 - f.ratio_of_ratio)}小さい",
+        f"北緯30〜35度では使った家の{from_us['N30']}、35〜40度では{from_us['N35']}が", f"アメリカを除くと{no_us['N30']}と{no_us['N35']}に", f"南緯35〜40度では、{from_anz}が", f"日本では{no_road_jp}、表と同じ緯度のほかの国では{no_road_bands}が", f"南か北に開いた家は、{few}の区画で400棟に",
         looked_up("35.0116", "135.7681"), f"全国の{x(g.ratio['ns_all'])}ほどは",
         *(f"| {name} | {b}{RUNS[k][0]}{b} | {RUNS[k][1]} |" for k, name, b in (("香川県", "香川県(2つの地図)", ""), ("日本全国", "日本全国(国土地理院)", ""), ("全世界", "全世界(OpenStreetMap)", "**"))), f"Spark が読んだ量は{RUNS['全世界'][1]}で",
         f"ハンガリーが{x(HU.ns_side)}で一番高く、韓国は{x(KR.ns_side)}、日本は{x(JP.ns_side)}です", f"日本は{rank}番目ですが", f"イギリスの{x(big.street_ns['GBR'])}(南北の家)や{x(big.street_ew['GBR'])}(東西の家)",
@@ -241,7 +241,7 @@ WANT = {
         f"日本は{x(JP.pull)}", f"ハンガリーは{x(HU.ns_side)}と{x(HU.sun)}、オーストラリアは{x(AU.ns_side)}と{x(AU.sun)}", f"{countries}のうち{opposite}では", f"マラウイは{x(MW.sun)}と{x(MW.pull)}で", f"韓国は{x(KR.street_ns)}なので",
         f"国土地理院が{p(notch_gsi)}、OpenStreetMap の日本が{p(notch_osm)}", walk,
         f"全部の家の{x(g.ratio['ns_all'])}は{wide_all}倍に", f"{x(N)}も、約100km四方のまとまりで選び直すと、95%区間は{wide_north}倍に", f"道が南の家は{x(mixed_s)}になる計算で、実際の{x(S)}に",
-        f"北緯30〜35度の{from_us['N30']}、35〜40度の{from_us['N35']}がアメリカ、南緯35〜40度の{from_anz}が", f"北緯30〜35度は{no_us['N30']}、35〜40度は{no_us['N35']}になる", f"日本で{no_road_jp}、海外で{no_road_abroad}。", f"{few}の区画で400棟に",
+        f"北緯30〜35度の{from_us['N30']}、35〜40度の{from_us['N35']}がアメリカ、南緯35〜40度の{from_anz}が", f"北緯30〜35度は{no_us['N30']}、35〜40度は{no_us['N35']}になる", f"日本で{no_road_jp}、海外全体で{no_road_abroad}。", f"海外に限ると{no_road_bands}。", f"{few}の区画で400棟に",
         f"{int(one.to_numpy().sum())}棟のうち{int(two.to_numpy().sum())}棟は", f"除いた{int(rest.sum())}棟では{x(rest.south / rest.north)}", f"{half_up(f.ratio_of_ratio, 3)}({half_up(f.rr_lo, 3)}〜{half_up(f.rr_hi, 3)})",
     ],
 }
