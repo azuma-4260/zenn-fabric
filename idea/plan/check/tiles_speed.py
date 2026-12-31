@@ -1,9 +1,9 @@
-import json,random,time,gzip,urllib.request,collections,sys
+import pathlib,json,random,time,gzip,urllib.request,collections,sys
 from concurrent.futures import ThreadPoolExecutor
 import mapbox_vector_tile as mvt
 from pmtiles.tile import tileid_to_zxy
 import math
-sys.path.insert(0,'/Users/miura_azuma/zenn-fabric/idea/peek2'); import notch
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]/'peek2')); import notch
 U='https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pmtiles'
 z=json.load(open('z16.json')); o=json.load(open('h.json'))['off']; tot=sum(e[2] for e in z); random.seed(1)
 T=random.sample(z,600)

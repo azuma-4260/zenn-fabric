@@ -1,6 +1,6 @@
-import json,sys,urllib.request,urllib.parse,math,collections,time
+import json,pathlib,sys,urllib.request,urllib.parse,math,collections,time
 from concurrent.futures import ThreadPoolExecutor
-R='/Users/miura_azuma/zenn-fabric/idea/'
+R=f'{pathlib.Path(__file__).resolve().parents[2]}/'
 sys.path.insert(0,R+'peek2'); import notch
 def c(H,t): return sum(abs((h-t+180)%360-180)<=45 for h in H)
 def one(a):

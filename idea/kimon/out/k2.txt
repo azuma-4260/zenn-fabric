@@ -3,10 +3,10 @@
 日本 仙台           5407棟 北東17% 北西20% 南東34% 南西29%  指標0.69 (0.62〜0.78) 傾き+0.86 傾き−0.63
 NZ パーマストンノース     580棟 北東27% 北西27% 南東21% 南西25%  指標1.18 (0.85〜1.63) 傾き+1.02 傾き−1.43
 Traceback (most recent call last):
-  File "/Users/miura_azuma/zenn-fabric/idea-d/kimon/kimon.py", line 36, in <module>
+  File "idea-d/kimon/kimon.py", line 36, in <module>
     H=[h for h in map(corner,polys(json.load(open(f)),*yard.T[n])) if h]
                   ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/miura_azuma/zenn-fabric/idea-d/kimon/kimon.py", line 18, in corner
+  File "idea-d/kimon/kimon.py", line 18, in corner
     f=A/b[0]; t=b[1]
         ~^^^
 TypeError: 'NoneType' object is not subscriptable
