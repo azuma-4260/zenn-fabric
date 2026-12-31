@@ -557,12 +557,12 @@ def group_stats(c, times=2000, seed=1):
     with np.errstate(divide="ignore", invalid="ignore"):
         for n, t in T.items():
             s = t.sum(0)
-            logs[n] = np.log(s[0] / s[1]), None if draw is None else np.log((draw @ t[:, 0]) / (draw @ t[:, 1])), int(s.sum())
+            logs[n] = np.log(s[0] / s[1]) if s.all() else np.nan, None if draw is None else np.log((draw @ t[:, 0]) / (draw @ t[:, 1])), int(s.sum())
         n, s = logs["ns_n"], logs["ns_s"]
         for k, f in (("sun", 1), ("street", -1)):
             logs[k] = (s[0] + f * n[0]) / 2, None if draw is None else (s[1] + f * n[1]) / 2, n[2] + s[2]
     for k, (e, d, m) in logs.items():
-        lo, hi = (np.nan, np.nan) if d is None else np.exp(np.nanquantile(d, [0.025, 0.975]))
+        lo, hi = (np.nan, np.nan) if d is None or np.isnan(e) else np.exp(np.nanquantile(d, [0.025, 0.975]))
         v = c[k].dropna() if k in c else pd.Series(dtype=float)
         rows.append({"name": k, "cells": len(c), "n": m, "ratio": np.exp(e), "lo": lo, "hi": hi, "median": v.median(), "cells_over_1": int((v > 1).sum()), "cells_with_ratio": len(v)})
     return pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan)
@@ -584,8 +584,8 @@ def group_stats_counts(c, pairs, times=2000, seed=1):
     with np.errstate(divide="ignore", invalid="ignore"):
         for k, (a, b) in arrs.items():
             sa, sb = a.sum(), b.sum()
-            e = np.log(sa / sb)
-            lo, hi = (np.nan, np.nan) if m_cells <= 1 else np.exp(np.nanquantile(draws[k], [0.025, 0.975]))
+            e = np.log(sa / sb) if sa and sb else np.nan
+            lo, hi = (np.nan, np.nan) if m_cells <= 1 or np.isnan(e) else np.exp(np.nanquantile(draws[k], [0.025, 0.975]))
             v = c[k].dropna() if k in c else pd.Series(dtype=float)
             rows.append({"name": k, "cells": m_cells, "n": int(sa + sb), "ratio": np.exp(e), "lo": lo, "hi": hi, "median": v.median(), "cells_over_1": int((v > 1).sum()), "cells_with_ratio": len(v)})
     return pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan)

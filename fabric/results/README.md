@@ -4,16 +4,16 @@
 
 | フォルダ | 元の地図 | 使うときの条件 |
 |---|---|---|
-| `gsi/` | 国土地理院 最適化ベクトルタイル(ETag `8f362ed1d08130b73c6936bc72d0fc76-2015`)を加工して作成。`japan_foreign.csv` は「令和2年国勢調査 地域メッシュ統計」と[「市区町村別メッシュ・コード一覧」](https://www.stat.go.jp/data/mesh/m_itiran.html)(どちらも総務省統計局)も加工して作成 | 出典:国土地理院ウェブサイト(https://github.com/gsi-cyberjapan/optimal_bvmap)、政府統計の総合窓口(e-Stat)(https://www.e-stat.go.jp/) |
-| `overture/` | Overture Maps `2026-12-16.0` のうち、元が OpenStreetMap の建物と道路、施設の輪郭 | © OpenStreetMap contributors, Overture Maps Foundation。[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で公開する。`japan_bases*.csv` の建物は、国土地理院のデータを加工して作成したものなので、上の行の国土地理院の出典も書く |
+| `gsi/` | 国土地理院 最適化ベクトルタイル(ETag `8f362ed1d08130b73c6936bc72d0fc76-2015`)を加工して作成。`japan_foreign.csv` は「令和2年国勢調査 地域メッシュ統計」と[「市区町村別メッシュ・コード一覧」](https://www.stat.go.jp/data/mesh/m_itiran.html)(どちらも総務省統計局)も加工して作成 | 出典と、加工して作成したことを書けば、自由に使える。出典:国土地理院ウェブサイト(https://github.com/gsi-cyberjapan/optimal_bvmap)。`japan_foreign.csv` では、「令和2年国勢調査 地域メッシュ統計」(総務省統計局、[e-Stat](https://www.e-stat.go.jp/))と「市区町村別メッシュ・コード一覧」(総務省統計局)も書く |
+| `overture/` | Overture Maps `2026-12-16.0` のうち、元が OpenStreetMap の建物と道路、施設の輪郭 | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Overture Maps Foundation。[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で公開する。`japan_bases*.csv` の建物は、国土地理院のデータを加工して作成したものなので、上の行の国土地理院の出典も書く |
 
 国の境目は Natural Earth(日本の立場の版、v5.1.2)。
 
-空欄は、値を計算できないことを表す。比の分母が0棟のときや、1区画しか無くて区間を出せないときのほか、区画を選び直すと分母が0棟になることが多く、区間の端が決まらないときも空欄にする。
+空欄は、値を計算できないことを表す。比べる棟数のどちらかが0棟のときや、1区画しか無くて区間を出せないときのほか、区画を選び直すと分母が0棟になることが多く、区間の端が決まらないときも空欄にする。
 
 ## 香川県を囲む範囲の答え合わせの表(`kagawa_*.csv`)
 
-[動かす手順](../README.md)で最初に試す範囲(東経133.45〜134.45度、北緯34.00〜34.60度)を、新しい Fabric のワークスペースで動かした結果。四角で区切るので、徳島県と岡山県の一部も入る。同じ版の地図で自分が動かした結果と比べるために使う。
+[動かす手順](../README.md)で最初に試す範囲(東経133.45〜134.45度、北緯34.00〜34.60度)を、この手順のとおりに新しく作ったワークスペースで動かした結果。四角で区切るので、徳島県と岡山県の一部も入る。同じ版の地図で自分が動かした結果と比べるために使う。
 
 | 表 | 中身 |
 |---|---|

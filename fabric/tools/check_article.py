@@ -127,7 +127,7 @@ def bad_kagawa(name, counts, group, public):
         want |= {"sun": ((north * south) ** 0.5, n_n + n_s), "street": ((south / north) ** 0.5, n_n + n_s)}
         for k, (ratio, houses) in want.items():
             r = d.loc[k]
-            if houses != r.n or not abs(ratio / r.ratio - 1) <= 1e-6 or not r.lo <= r.ratio <= r.hi:
+            if houses != r.n or len(t) != r.cells or not abs(ratio / r.ratio - 1) <= 1e-6 or not r.lo <= r.ratio <= r.hi:
                 out.append(f"{name}: 「{used}」の {k} がまとめの表と違う")
     return out
 
@@ -135,10 +135,10 @@ def bad_kagawa(name, counts, group, public):
 def bad_images(text):
     """記事が参照する画像と、images/minami に置いた画像の食い違いを返す。大きさの上限は Zenn の決まり。
     図を Zenn の画面から載せて、リポジトリの画像を1枚も参照しない記事では調べない"""
-    used = set(re.findall(r"!\[[^\]]*\]\((/[^)\s]+)\)", text))
+    used = set(re.findall(r"!\[[^\]]*\]\((/[^)\s]+)[^)]*\)", text))
     if not used:
         return []
-    have = {f"/{f.relative_to(ROOT)}": f for f in (ROOT / "images/minami").iterdir()}
+    have = {f"/{f.relative_to(ROOT)}": f for f in (ROOT / "images/minami").glob("[!.]*")}
     out = [f"{ART}: 画像が無い「{k}」" for k in sorted(used - have.keys())] + [f"images/minami: 記事が使っていない「{k}」" for k in sorted(have.keys() - used)]
     return out + [f"images/minami: Zenn に載せられない「{k}」" for k, f in have.items() if not f.read_bytes().startswith(b"\x89PNG") or f.stat().st_size > 3e6]
 
