@@ -554,15 +554,21 @@ def cell_stats(w):
 def group_stats(c, times=2000, seed=1):
     """区画の表をひとまとめにした比。95%区間は、区画を単位に選び直して出す"""
     T = {n: np.column_stack(_pick(c, n)) for n in RATIOS}
-    draw = np.random.default_rng(seed).multinomial(len(c), np.full(len(c), 1 / len(c)), size=times) if len(c) > 1 else None
+    draw = {}
+    if len(c) > 1:
+        # 選んだ回数の表は(回, 区画)の大きさで、全世界では約21GBになる。約160MBずつ作って足す。乱数の順は、一度に作るときと同じ
+        rng, p, t = np.random.default_rng(seed), np.full(len(c), 1 / len(c)), np.hstack(list(T.values()))
+        step = max(1, 20_000_000 // len(c))
+        w = np.concatenate([rng.multinomial(len(c), p, size=min(step, times - i)) @ t for i in range(0, times, step)])
+        draw = {n: w[:, 2 * i:2 * i + 2] for i, n in enumerate(T)}
     rows, logs = [], {}
     with np.errstate(divide="ignore", invalid="ignore"):
         for n, t in T.items():
             s = t.sum(0)
-            logs[n] = np.log(s[0] / s[1]) if s.all() else np.nan, None if draw is None else np.log((draw @ t[:, 0]) / (draw @ t[:, 1])), int(s.sum())
+            logs[n] = np.log(s[0] / s[1]) if s.all() else np.nan, np.log(draw[n][:, 0] / draw[n][:, 1]) if draw else None, int(s.sum())
         n, s = logs["ns_n"], logs["ns_s"]
         for k, f in (("sun", 1), ("street", -1)):
-            logs[k] = (s[0] + f * n[0]) / 2, None if draw is None else (s[1] + f * n[1]) / 2, n[2] + s[2]
+            logs[k] = (s[0] + f * n[0]) / 2, (s[1] + f * n[1]) / 2 if draw else None, n[2] + s[2]
     for k, (e, d, m) in logs.items():
         lo, hi = (np.nan, np.nan) if d is None or np.isnan(e) else np.exp(np.nanquantile(d, [0.025, 0.975]))
         v = c[k].dropna() if k in c else pd.Series(dtype=float)
