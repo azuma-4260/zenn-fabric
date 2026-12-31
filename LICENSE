@@ -2,10 +2,12 @@
 Different terms apply to different parts of this repository.
 
 1. コード / Code: MIT License(下の全文 / full text below)
-   - fabric/ のノートブック、パイプラインの定義、tools/、tests/
+   - fabric/ のノートブック、パイプラインの定義、Power BI の表定義と
+     レポートの定義、tools/、tests/
    - idea/ の Python スクリプト
-   Notebooks, pipeline definition, tools/ and tests/ under fabric/, and the
-   Python scripts under idea/.
+   Notebooks, pipeline definition, Power BI semantic model and report
+   definitions, tools/ and tests/ under fabric/, and the Python scripts under
+   idea/.
 
 2. OpenStreetMap を元にしたデータ / Data derived from OpenStreetMap:
    Open Database License (ODbL) 1.0

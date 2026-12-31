@@ -15,6 +15,8 @@ flowchart LR
   F --> G[aggregate]
   G --> H[(cell_stats<br>1区画1行)]
   G --> I[(group_stats<br>まとめ)]
+  H -->|写しを作らない| J[minami_cells<br>表定義]
+  J --> K[minami_map<br>Power BI の画面]
 ```
 パイプライン `minami` が、国土地理院、Overture の順に、取り込みから集計までを通す。
 
@@ -30,6 +32,8 @@ flowchart LR
 | `foreign` | 外国人の多い地域を、同じ市区町村のほかの地域と比べる |
 | `north` | 家の形だけで北を当てる |
 | `lookup` | 緯度と経度を入れると、その場所の南北比、道の影響を除いた南北比、道の力を答える |
+| `minami_cells` | Power BI の表定義(セマンティックモデル)。`cell_stats` を Direct Lake で直接読み、画面に出す比を棟数から計算する |
+| `minami_map` | Power BI の画面(レポート)。世界地図か日本地図から場所を選ぶと、その場所の値が出る |
 | `probe_overture` | 小さい範囲を1回読み、つながるかと速さを確かめる |
 
 ## パイプラインに渡す値
@@ -116,6 +120,20 @@ FX_WAIT=3600 uv run --with ms-fabric-cli python fabric/tools/fx.py run minami \
   maps='' release=2026-12-16.0 extra=yes
 ```
 
+### Power BI の画面を作る
+
+全国と全世界の両方が `Completed` になったら、表定義と画面をこの順に取り込む。どちらも試用版の中に作られ、追加の費用はかからない。
+
+```sh
+python3 fabric/tools/make_report.py
+uv run --with ms-fabric-cli python fabric/tools/fx.py deploy minami_cells minami_map
+uv run --with ms-fabric-cli --with pandas python fabric/tools/check_map.py
+```
+
+- ワークスペースとレイクハウスの ID は `fx.py` の `WS` と、`minami` という名前のレイクハウスから埋めるので、手で替えなくてよい。
+- `check_map.py` は、画面と同じ絞り込みで表定義に問い合わせ、公開した集計表と合うかを確かめる。地図の版が違えば、値も変わる。
+- 画面は Fabric のワークスペースで `minami_map` を開く。何が見えるかと、ほかの人が見るための条件は「[Power BI の画面](#power-bi-の画面)」に書いた。
+
 ### 実行の続きを待つ
 
 `fx.py run` と `fx.py wait` は、手元で待つ秒数を `FX_WAIT` から読み取る。指定しなければ50秒で待つのをやめる。`NotStarted` や `InProgress` で終了したときも、Fabric 側の実行はそのまま続く。
@@ -127,9 +145,37 @@ job_id='ここに実行 ID を入れる'
 FX_WAIT=1800 uv run --with ms-fabric-cli python fabric/tools/fx.py wait minami "$job_id"
 ```
 
+## Power BI の画面
+
+![世界地図のページ。右に、選んだ場所の南北比、95%区間、数えた家の数が並ぶ](../images/power-bi/world.png)
+
+| ページ | 地図 | 点の色にした値 |
+|---|---|---|
+| 世界 | OpenStreetMap(`region = world`) | 最寄りの道が東か西にある家だけの南北比。記事の世界地図と同じ |
+| 日本 | 国土地理院(`region = japan`) | 全部の家の南北比。記事の日本地図と同じ |
+
+- 点を1つ押すと、右側の値がその区画のものに替わる。世界のページでは、国や地域でも絞れる。何も選ばないと、載っている区画の合計が出る。
+- 載せたのは、南か北に開いた家が400棟以上ある区画だけ(世界29,595、日本4,451)。
+- 比は、選んだ場所の棟数を合計してから割る。95%区間は区画ごとに計算してあるので、1区画を選んだときだけ出る。
+- 地図は、横を経度、縦を緯度にした散布図で描いている。散布図に描ける点は1万個までなので、世界全体では重なる点が間引かれる。国や地域で絞ると、一番多いアメリカの7,215区画でも全部の点が出る。間引かれるのは点だけで、右側の値は全区画から計算する。
+- Azure Maps の地図は使っていない。このワークスペース(Japan West)では「データを地域の外で処理できる」というテナントの設定を管理者が有効にしないと表示されず、設定は変えなかったため。
+
+### 見るための条件
+2026年12月31日に公式の文書で確かめた。ほかの人のアカウントで開く確認は、まだしていない。
+
+| 見る人 | 要るもの |
+|---|---|
+| ワークスペースの持ち主 | Power BI の Pro、Premium Per User(PPU)、個人用の試用のどれか。Fabric の試用を始めると、PPU が無い人には[個人用の試用も付く](https://learn.microsoft.com/en-us/fabric/fundamentals/fabric-trial) |
+| 持ち主が招いた人 | 上と同じライセンス。容量が [F64 より小さいと、見るだけの人にも要る](https://learn.microsoft.com/en-us/fabric/enterprise/licenses)(この試用版は F4)。加えて、レポートと表定義を読む権限と、レイクハウスの `Read` と `ReadAll`。ワークスペースの[閲覧者の役割だけでは、レイクハウスの表を読めない](https://learn.microsoft.com/en-us/fabric/fundamentals/direct-lake-security-integration) |
+| 記事の読者 | 持ち主の画面は開けない。上の手順で、自分のワークスペースに同じ画面を作る。作らない人は、記事の図と[集計表](results/README.md)を見る |
+
+- 試用は60日で終わる。終わると、レイクハウスを読めなくなるので画面も使えない。
+- サインインしなくても見られるようにする「[Web に公開](https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-publish-to-web)」は使っていない。公開すると誰でも開けるようになるので、使うときは書き手の確認を取る。持ち主の Pro か PPU と、管理者の許可が要る。この表定義で使えるかは試していない。
+
 ## つまずいた所
 - **ショートカットのフォルダを Spark で開くと、一覧が終わらない。** Overture の置き場は階層つき(ADLS Gen2)で、Blob 型のショートカットではフォルダの中に自分自身が見えた。ADLS Gen2 型のショートカットは、匿名の接続では作れなかった。そこで、ファイル名だけを公開の置き場の一覧から取り、中身はショートカットから読んでいる。
 - **パイプラインの2本目のノートブックが、毎回 HTTP 430 で断られた。** 試用版の F4 で使える Spark は最大16 vCore で、標準の構成では1本で使い切る。前のノートブックの片付けが終わる前に次が始まるのが原因だった。上の設定と、各工程に付けた同じセッションタグ(`minami`)で、1つのセッションを使い回すと通った。
+- **Power BI の表定義は、取り込んだだけでは使えない。** 問い合わせると「メジャーが無い」と断られた。`fx.py deploy` は、表定義を取り込んだ後に続けて読み込み(refresh)まで行う。
 - **shapely も、ベクトルタイルを読むライブラリも、標準の環境には入っていない。** 追加せずに済むよう、必要な計算は numpy と scipy だけで書いた。
 
 ## テスト
