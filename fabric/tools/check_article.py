@@ -260,11 +260,11 @@ nsb, few_border = bs.loc[("ns", "border")], int((bp.places < 5).sum())
 borders = [
     *(f"| {name}の差 | {ci_border(m, 'border')} | {ci_border(m, 'inside')} |" for m, name in (("ns", "南北比"), ("ew", "東西比"), ("pull", "道の力"))),
     *(f"| {name}の差 | {ci_border(m, 'border_matched')} | {ci_border(m, 'inside_matched')} |" for m, name in (("ns", "南北比"), ("ew", "東西比"), ("pull", "道の力"))),
-    f"家は{half_up(br.near / 1e4, 0)}万棟で、争いのある国境に近い{half_up(br.disputed / 1e4, 0)}万棟と、どちらの側か決まらない{half_up(br.undecided / 1e4, 0)}万棟は",
-    f"{int(nsb.with_deep)}組のうち{int(nsb.same_way_as_deep)}組で同じ", f"南北比の差は{x(bs['median']['ns', 'border_similar'])}、東西比の差は{x(bs['median']['ew', 'border_similar'])}で", f"広げると{x(bs['median']['ns', 'border20'])}と{x(bs['median']['ew', 'border20'])}。",
+    f"国境から20km以内の家は{half_up(br.near / 1e4, 0)}万棟で、争いのある国境に近い{half_up(br.disputed / 1e4, 0)}万棟と、どちらの側か決まらない{half_up(br.undecided / 1e4, 0)}万棟は",
+    f"{int(nsb.with_deep)}組のうち{int(nsb.same_way_as_deep)}組で同じ", f"南北比の差は{x(bs['median']['ns', 'border_similar'])}、東西比の差は{x(bs['median']['ew', 'border_similar'])}で", f"両側とも20km以内に広げると{x(bs['median']['ns', 'border20'])}と{x(bs['median']['ew', 'border20'])}。",
     *(f"| {r.a_ja} / {r.b_ja} | {x(r.ratio_a)} / {x(r.ratio_b)} | {x(r['diff'])}({half_up(r.lo, 2)}〜{half_up(r.hi, 2)}) |" for _, r in bp[bp.places >= 5].iterrows()), f"5か所以上ある{int((bp.places >= 5).sum())}組の",
     f"外れたのは{off_border('ns', 'border')}で", f"偽の国境では{off_border('ns', 'inside')}。", f"本物で{x(nsb.beyond_noise)}、偽物で{x(bs.beyond_noise['ns', 'inside'])}になる", f"本物で{off_border('ew', 'border')}、偽物で{off_border('ew', 'inside')}が外れ", f"差は{x(bs.beyond_noise['ew', 'border'])}と{x(bs.beyond_noise['ew', 'inside'])}になる",
-    f"400棟以上ある組は{enough}あったが、{enough - len(bp)}組は同じ場所に", f"1か所しか無い組が{int((bp.places == 1).sum())}つあり", f"{len(bp)}のうち{few_border}を占める",
+    f"10km以内の家が両側とも400棟以上ある組は{enough}あったが、{enough - len(bp)}組は同じ場所に", f"1か所しか無い組が{int((bp.places == 1).sum())}つあり", f"{len(bp)}のうち{few_border}を占める",
 ]
 # 結果(result.md)だけに書いた数字
 spot = jp.loc[top6.index]
@@ -290,7 +290,7 @@ result = [
     f"全{int(wg.cells['ns_all']):,}区画の南北比は{ci_n(wg)}で、400棟以上の{len(wc):,}区画は{ci_n(wg400)}だった", f"上は{'、'.join(name + str(half_up(v, 2)) for name, v in top_countries.items())}など",
     f"1倍より上の国は{int((big.ns_side_lo > 1).sum())}、下の国は{int((big.ns_side_hi < 1).sum())}。", f"{countries}の順位の相関は",
     f"{int((big[['street_ns', 'street_ew']] < 1).all(axis=1).sum())}か国は両方とも1倍より下、{int((big[['street_ns', 'street_ew']] > 1).all(axis=1).sum())}か国は両方とも1倍より上",
-    f"{countries}のうち日本、韓国、マラウイだけ", f"20区画以上ある国だけでも{int(big.notched.min() * 10) / 10}〜{int(big.notched.max() * 10) / 10}台と違う", f"ハンガリーの{HU.ns_side:.0f}倍前後",
+    f"{countries}のうち日本、韓国、マラウイだけ", f"(区画ごとの値の中央値)は、20区画以上ある国だけでも{int(big.notched.min() * 10) / 10}〜{int(big.notched.max() * 10) / 10}台と違う", f"ハンガリーの{HU.ns_side:.0f}倍前後",
     # 4節
     *(f"| {name} | {ci(small, k)} | {int(small.south[k] + small.north[k]):,} |" for name, k in (("米軍基地の中", IN_US), ("その周り1.5km", OUT_US), ("自衛隊の施設の中", IN_SDF), ("その周り1.5km", OUT_SDF))),
     *(f"{name}の中は{half_up(small.drop_one_min[k], 2)}〜{x(small.drop_one_max[k])}" for name, k in (("米軍基地", IN_US), ("自衛隊の施設", IN_SDF))), f"300〜1,000㎡を足しても、{x(large.ratio[IN_US])}と{x(large.ratio[IN_SDF])}。",
@@ -300,17 +300,24 @@ result = [
     f"10%以上の{int(f.meshes)}升目({int(f.towns)}市区町村)", f"差は{half_up((1 - f.ratio_of_ratio) * 100, 0)}〜{p(1 - foreign.ratio_of_ratio['side'])}で",
     *(f"| {name} | {ci(foreign, k)} | {x(r.mate_ratio)}({half_up(r.mate_lo, 2)}〜{half_up(r.mate_hi, 2)}) | {half_up(r.ratio_of_ratio, d)}({half_up(r.rr_lo, d)}〜{half_up(r.rr_hi, d)}) |" for name, k, d in (("全部の家", "all", 3), ("道が東か西の家だけ", "side", 2)) for r in [foreign.loc[k]]),
     # 6節
-    "| 選んだ軒数 | 日本(国土地理院、{:,}区画) | 日本(OpenStreetMap、{:,}区画) | 海外の北半球({:,}区画) | 海外の南半球({:,}区画) |".format(*(int(t.cells[300]) for t in NORTH)),
+    "| 選んだ軒数 | 日本(国土地理院、{:,}区画) | 日本(OpenStreetMap、{:,}区画) | 海外の北半球({:,}区画) | 海外の南半球({:,}区画) |\n|---|---|---|---|---|\n| 10 |".format(*(int(t.cells[300]) for t in NORTH)),
     *(f"| {m:,} | {' | '.join(p(t.south_median[m]) for t in NORTH)} |" for m in (10, 100, 300, 1000)),
     "300軒で9割以上当たる区画は、日本(OpenStreetMap)で{}、海外の北半球で{}。".format(*(p(t.south_over90[300] / t.cells[300]) for t in NORTH[1:3])),
     "日本の国土地理院で{:,}、OpenStreetMap で{:,}、海外の北半球で{:,}、南半球で{:,}。".format(*(int(t.short[1000]) for t in NORTH)), f"300軒で{p(NORTH[3].sunny_median[300])}にしか",
-    f"国土地理院で{len(jp):,}のうち{len(jp) - int(n_gsi.south_over90[300]):,}({p(1 - n_gsi.south_over90[300] / len(jp))})ある",
+    f"日本でも300軒で9割に届かない区画が、国土地理院で{len(jp):,}のうち{len(jp) - int(n_gsi.south_over90[300]):,}({p(1 - n_gsi.south_over90[300] / len(jp))})ある",
     # 8節
     f"下の端が{half_up(bp.set_index(['a', 'b']).lo['BE', 'FR'], 3)}倍", f"国境でも{x(HU.ns_side)}という",
 ]
+
+def tables(*rows):
+    """表の見出しから最初の行の名前まで。見出しの列を入れ替えると、数字の意味が変わる"""
+    return [f"{head}\n|{'---|' * (head.count('|') - 1)}\n| {first} |" for head, first in rows]
+
+
 WANT = {
     ART: [
-        f"OpenStreetMap の建物 {man(OSM_READ)}", f"国土地理院の地図の **{man(GSI_READ)}", f"`{OSM_VERSION}`", f"{len(cap)}都道府県の県庁所在地", f"南と北に{half_up(side, 2)}対1で開く",
+        *tables(("| 緯度 | 日本 | 同じ緯度のほかの国 |", "北緯30〜35度"), ("| 国 | 道の側に開いた家 | 道の反対側に開いた家 |", "日本"), ("| 選んだ軒数 | 日本 | 海外の北半球 | でたらめ |", "10軒"), ("| 範囲 | 時間 | Spark が読んだ量 |", "香川県(2つの地図)")),
+        f"OpenStreetMap の建物 {man(OSM_READ)}", f"国土地理院の地図の **{man(GSI_READ)}", f"この記事で使った `{OSM_VERSION}`", f"Overture Maps `{OSM_VERSION}`", f"{len(cap)}都道府県の県庁所在地", f"南と北に{half_up(side, 2)}対1で開く",
         f"それぞれ{man(osm_n)}と{man(gsi_n)}",
         f"北に開いた家の **{x(g.ratio['ns_all'])}**ありました", f"400棟以上ある{cells}を合計した値です。この{cells}の{share}で", f"含めた{all_cells}の合計では、{x(every.ratio['ns_all'])}です",
         f"400棟以上ある{cells}を合計すると、南北比は{x(g.ratio['ns_all'])}(95%区間 {half_up(g.lo['ns_all'], 2)}〜{half_up(g.hi['ns_all'], 2)})", f"東西比は{x(g.ratio['ew_all'])}",
@@ -327,7 +334,7 @@ WANT = {
         f"南北の家で{x(JP.street_ns)}、東西の家で{x(JP.street_ew)}なので、平均は{x(JP.pull)}",
         *(f"| {name} | {p(w.to_road[k])} | {p(w.from_road[k])} |" for k, name in ROADS), f"{countries}の順位がほぼ同じでした(順位相関{corr})",
         f"{countries}のうち日本、韓国、マラウイだけ", f"韓国は{x(KR.street_ns)}に下がり", f"南緯{-africa['max']['MWI']:.0f}〜{-africa['min']['MWI']:.0f}度", f"北に開いた家の{x(MW.sun)}ありました", f"ジンバブエ({x(ZW.sun)})とザンビア({x(ZM.sun)})",
-        f"正答率は{hit['日本', 300]}でした。同じことを海外の北半球でやると{hit['海外の北半球', 300]}です", f"日本は300軒で{hit['日本', 300]}、海外の北半球は30%前後",
+        f"正答率は{hit['日本', 300]}でした。同じことを海外の北半球でやると{hit['海外の北半球', 300]}です", f"日本は300軒で{hit['日本', 300]}、海外の北半球は{round(n.loc['海外の北半球'].south_median.mean() * 10) * 10}%前後",
         *(f"| {m:,}軒 | {bold}{hit['日本', m]}{bold} | {hit['海外の北半球', m]} | 25% |" for m, bold in ((10, ""), (100, ""), (300, "**"), (1000, ""))),
         "日本では{1:,}のうち{0:,}({2})、海外の北半球では{4:,}のうち{3:,}({5})".format(*over["日本"], p(over["日本"][0] / over["日本"][1]), *over["海外の北半球"], p(over["海外の北半球"][0] / over["海外の北半球"][1])),
         f"日本では{osm_cells}のうち{short['日本']}、海外の北半球では{over['海外の北半球'][1]:,}区画のうち{short['海外の北半球']:,}です",
@@ -354,7 +361,10 @@ WANT = {
     TAB: [f"合計すると、{kagawa_n}になる"],
     RES: [
         *borders, *result,
-        f"400棟以上ある{cells}の合計で{x(g.ratio['ns_all'])}。その{share}で", f"含めた{all_cells}では{x(every.ratio['ns_all'])}", f"除いた{unseen}を合計すると、道が北にある家でも、南に開いた家のほうが多い({x(N)})", f"無作為に300軒選ぶと、日本では{hit['日本', 300]}当たる。海外の北半球では{hit['海外の北半球', 300]}",
+        *tables(("| | 全部の家 | 道が東か西の家だけ |", "南北比"), ("| 最寄りの道 | 南北比 |", "北"), ("| 緯度 | 日本 | 同じ緯度のほかの国 |", "北緯30〜35度"), ("| 国 | 道の力(南北の家 / 東西の家) | 道の側に開いた家 | 道の反対側に開いた家 |", "日本"),
+                ("| 場所 | 南北比 | 南か北に開いた棟数 |", "米軍基地の中"), ("| | 外国人10%以上 | 同じ市区町村の5%未満 | 比の比 |", "全部の家"), ("| 範囲 | 地図 | 全体 | 取り込みと測定 | 道の結び付け | 集計 | Spark が読んだ量 |", "香川県"),
+                ("| | 本物の国境 | 偽の国境 |", "南北比の差"), ("| 国をそろえた組 | 本物の国境 | 偽の国境 |", "南北比の差"), ("| 国境 | 南北比 | 同じ場所どうしの比の比 |", "ベルギー / オランダ")),
+        f"400棟以上ある{cells}の合計で{x(g.ratio['ns_all'])}。その{share}で南が北より多い", f"含めた{all_cells}では{x(every.ratio['ns_all'])}", f"除いた{unseen}を合計すると、道が北にある家でも、南に開いた家のほうが多い({x(N)})", f"無作為に300軒選ぶと、日本では{hit['日本', 300]}当たる。海外の北半球では{hit['海外の北半球', 300]}",
         f"{int(osm_n):,}棟の向き", f"{int(gsi_n):,}棟の向き", f"| 南北比 | {ci(g, 'ns_all')} | {ci(g, 'ns_side')} |", f"| 東西比 | {ci(g, 'ew_all')} | {ci(g, 'ew_side')}", f"全{all_cells}の南北比は{ci_n(every)}",
         f"| 北 | {ci(c, 'ns_n')} |", f"| 東 | {x(E)} |", f"| 西 | {x(W)} |", f"| 南 | {ci(c, 'ns_s')} |", f"道の影響を除いた南北比は{ci(c, 'sun')}、道の力は{ci(c, 'street')}", f"{int(c.cells_over_1['sun']):,}({p(c.cells_over_1['sun'] / c.cells['sun'])})",
         f"95%区間が1倍より上にある区画は{(jp.ns_all_lo > 1).sum():,}、下にある区画は{(jp.ns_all_hi < 1).sum()}。",
@@ -370,7 +380,7 @@ WANT = {
         f"国土地理院が{p(notch_gsi)}、OpenStreetMap の日本が{p(notch_osm)}", walk,
         f"全部の家の{x(g.ratio['ns_all'])}は{wide_all}倍に", f"{x(N)}も、約100km四方のまとまりで選び直すと、95%区間は{wide_north}倍に", f"道が南の家は{x(mixed_s)}になる計算で、実際の{x(S)}に",
         f"北緯30〜35度の{from_us['N30']}、35〜40度の{from_us['N35']}がアメリカ、南緯35〜40度の{from_anz}が", f"北緯30〜35度は{no_us['N30']}、35〜40度は{no_us['N35']}になる", f"日本で{no_road_jp}、海外全体で{no_road_abroad}。", f"海外に限ると{no_road_bands}。", f"{few}の区画で400棟に",
-        f"{int(one.to_numpy().sum())}棟のうち{int(two.to_numpy().sum())}棟は", f"除いた{int(rest.sum())}棟では{x(rest.south / rest.north)}", f"{half_up(f.ratio_of_ratio, 3)}({half_up(f.rr_lo, 3)}〜{half_up(f.rr_hi, 3)})",
+        f"米軍基地の中の{int(one.to_numpy().sum())}棟のうち{int(two.to_numpy().sum())}棟は", f"除いた{int(rest.sum())}棟では{x(rest.south / rest.north)}", f"{half_up(f.ratio_of_ratio, 3)}({half_up(f.rr_lo, 3)}〜{half_up(f.rr_hi, 3)})",
     ],
 }
 # 集計表と照合できない数字。文書ごとに、理由と、そのまま書いてあるはずの言い回し。書き換えれば「使われていない例外」か「照合していない数字」になる
@@ -379,17 +389,18 @@ WORDS = "物や理由を数える言葉と、名前の一部"
 PILOT = "下見と、測り方を直す前の試し。集計表は今の測り方の結果だけなので、照合できない"
 RECORD = "実行記録、地図の大きさ、日付"
 PROBE = "途中の計算や確かめで出た数字。元の表を公開していないので、照合できない"
+ROUNDED = "lookup が出した文の写し。集計表との照合に加えて固定する。区間の下の端は表では4桁に丸めた1.225で、1.22と1.23を見分けられない"
 COMMON = ["400棟", "1倍", "約5km四方"]
 KNOWN = {
     ART: {
-        COUNTED: [*COMMON, "95%区間", "約100km四方", "でたらめに答えると25%", "| 25% |", "25m", "40〜300㎡", "300㎡以下", "人口500人以上", "500m四方", "10%以上住む", "5%未満", "3つまで選びました", "20区画以上", "どちらも1.4倍以上",
+        COUNTED: [*COMMON, "95%区間", "でたらめに答えると25%", "25m", "40〜300㎡", "300㎡以下", "人口500人以上", "500m四方", "10%以上住む", "5%未満", "3つまで選びました", "どちらも1.4倍以上",
                   "45度以内", "1,000回ずつ", "1,000軒の行では", "1,000軒に満たない", "300軒は、欠けのある", "近い順に300軒", "300軒で9割以上", "無作為に300軒選ぶと", "300軒ほど", "開いた方角4つ×道の方角5つ"],
         WORDS: ["7億棟の建物の地図", "課題が2つ", "、2つの地図を", "1か所だけ、", "6つの区画", "説明の1つは、2種類の家", "本当に2種類の家", "の2か所に", "この2か所を", "2か所の影響", "1つの組織", "次の3つに", "2つを平均", "1年の大半", "1か所ずつ", "1か所に固まらない", "1棟1行", "1本の Data Pipeline", "の1つ目は",
-                "1行目には", "点を1つ押す", "1区画ごとの色", "1万点だけ", "3つのことが", "1つの表に", "もう1つの仕組み", "計算の本体は1つ", "1つのセッション", "ADLS Gen2", "2本目が", "ノートブック1本", "F4", "1棟ずつ", "1〜3のうち", "4と、Fabric", "令和2年"],
+                "1行目には", "点を1つ押す", "1区画ごとの色", "3つのことが", "1つの表に", "もう1つの仕組み", "計算の本体は1つ", "1つのセッション", "ADLS Gen2", "2本目が", "ノートブック1本", "F4", "1棟ずつ", "1〜3のうち", "4と、Fabric", "令和2年"],
         PILOT: ["「道の力」は1.64倍", "香川県を測ると1.11倍"],
-        RECORD: ["350.8GB", "277.7GB", "約173GB", "172.9GB", "0.5GB", "約40時間", "費用は0円", "HTTP 430", "最長60日", "2027年2月中旬",
-                 "南北比 1.28倍(1.22〜1.34)"],  # lookup が出した文。集計表の下の端は4桁に丸めた1.225で、1.22と1.23のどちらにもなる
-        PROBE: ["食い違いは0", "食い違いが0", "100タイル、80,104個", "12,000棟を置き", "道の力は0.97〜1.01倍でした", "4回ずつ", "1.43〜1.49倍も"],
+        RECORD: ["350.8GB", "277.7GB", "約173GB", "172.9GB", "0.5GB", "約40時間", "費用は0円", "HTTP 430", "最長60日", "2027年2月中旬"],
+        ROUNDED: ["南北比 1.28倍(1.22〜1.34)"],
+        PROBE: ["食い違いが0", "100タイル、80,104個", "12,000棟を置き", "道の力は0.97〜1.01倍でした", "4回ずつ", "1.43〜1.49倍も"],
     },
     TOP: {
         COUNTED: [*COMMON, "北緯35〜40度で", "でたらめなら25%"],
@@ -397,9 +408,9 @@ KNOWN = {
         RECORD: ["2027年1月11日 23時59分", "2026年12月30日", "費用は0円", "350.8GB", "12月29日時点"],
     },
     RES: {
-        COUNTED: [*COMMON, "95%区間", "同じ5km四方", "約100km四方", "でたらめなら25%", "25m以内", "40〜300㎡", "外国人が10%以上", "外国人10%以上", "5%未満", "20区画以上", "1.4倍以上", "1.4倍をわずかに", "4つの緯度(北緯30〜45度、南緯35〜40度)", "45度以内", "1,000回", "1,000軒", "300軒はそれぞれ", "近い順に300軒", "300軒で9割に届かない",
-                  "10km以内", "20km以内", "10〜20km", "0.25度", "0.05度", "2倍を超えて違う", "5か所に満たない"],
-        WORDS: ["F4", "上位6区画", "説明の1つ", "この2つ", "2つの値", "3か国", "1年の大半", "1つずつ抜いて", "1つの施設", "1か所に数棟", "2か所", "パイプライン1回", "追加検証5つ", "1本ずつ", "3つともそろう", "理由は2つ", "1つは、東西比", "もう1つは", "1つの町", "`3_world.png`", "`4_countries.png`"],
+        COUNTED: [*COMMON, "95%区間", "同じ5km四方", "約100km四方", "でたらめなら25%", "25m以内", "40〜300㎡", "同じ市区町村で5%未満", "20区画以上ある93", "1.4倍以上", "1.4倍をわずかに", "4つの緯度(北緯30〜45度、南緯35〜40度)", "45度以内", "1,000回くり返した", "1,000軒に足りず、1,000軒の行", "300軒はそれぞれ", "近い順に300軒",
+                  "国境から10km以内の家を、0.25度のまとまり", "偽の国境(10km以内の帯と、10〜20kmの帯)", "国境から20km以内の家を含まない", "0.05度", "2倍を超えて違う", "5か所に満たない"],
+        WORDS: ["F4", "上位6区画", "説明の1つ", "この2つ", "2つの値", "3か国の区画", "1年の大半", "1つずつ抜いて", "1つの施設", "1か所に数棟", "キャンプ瑞慶覧の2か所", "この2か所を除いた", "パイプライン1回", "追加検証5つ", "1本ずつ", "3つともそろう", "理由は2つ", "1つは、東西比", "もう1つは", "1つの町", "`3_world.png`", "`4_countries.png`"],
         PILOT: ["(下見は1.88倍)", "道が北なら0.97倍"],
         RECORD: [*RUN_LOG, "2026年12月30日", "2026年12月31日", "2020年に外国人が", "費用は0円", "8.7GBを62秒", "(16分)", "2分27秒", "4.3GB"],
         PROBE: ["区画で8.6%、", "5〜8か所の組では、95%のはずの区間が83〜90%", "3〜10kmで99.8%、10〜20kmで100%", "1km以内では67%"],
@@ -407,9 +418,9 @@ KNOWN = {
 }
 # 結果の数字ではなく、書き換えても照合が失敗しなくてよい所
 NOT_RESULT = {
-    "リンク先と URL。画像があるかは bad_images が見る": r"\]\([^)]*\)|https?://[^\s)`]+",
+    "リンク先と URL。画像があるかは bad_images が見る": r"\]\([^)\s]*\)|https?://[^\s)`]+",
     "issue の番号": r"issue #\d+",
-    "節と箇条書きの番号": r"^##+ \d+\.|\d節|^(?:\| )?\d+\. ",
+    "節と箇条書きの番号": r"^## [1-9]\.(?= )|(?<!\d)[1-9]節|^(?:\| )?[1-9]\.(?= )",
 }
 NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 

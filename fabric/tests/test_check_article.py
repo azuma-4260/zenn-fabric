@@ -7,30 +7,45 @@ import pytest
 
 check = runpy.run_path(str(Path(__file__).parents[1] / "tools/check_article.py"))
 bad_text, DOCS, ART, TOP, RES = (check[k] for k in ("bad_text", "DOCS", "ART", "TOP", "RES"))
+# 書き換えを見逃してよい所。check_article.py の NOT_RESULT が広がったら失敗するように、読み込まずにここでも書く
+MAY_MISS = re.compile(r"""
+    \]\([^)\s]*\)                 # リンク先と画像の場所
+    | https?://[^\s)`]+           # URL
+    | issue\ \#\d+                # issue の番号
+    | ^\#\#\ [1-9]\.(?=\ )        # 節の見出しの番号
+    | (?<!\d)[1-9]節              # 節を指す言葉
+    | ^(?:\|\ )?[1-9]\.(?=\ )     # 箇条書きの番号
+""", re.M | re.X)
 
 
 @pytest.mark.parametrize("doc", [ART, TOP, RES])
 def test_every_number_is_checked(doc):
-    """どの数字も、最後の桁を1つ変えれば失敗する。見逃してよいのは、NOT_RESULT に理由を書いた所だけ"""
+    """どの数字の、どの桁を1つ増やしても減らしても失敗する。見逃してよいのは MAY_MISS の所だけ"""
     text = DOCS[doc]
     assert bad_text(doc, text) == []
-    missed = [m for m in re.finditer(r"\d+", text) if not bad_text(doc, text[:m.end() - 1] + str((int(m[0][-1]) + 1) % 10) + text[m.end():])]
-    allowed = [m.span() for pattern in check["NOT_RESULT"].values() for m in re.finditer(pattern, text, re.M)]
-    assert [f"{text.count(chr(10), 0, m.start()) + 1}行目: {text[max(0, m.start() - 15):m.end() + 10]!r}" for m in missed if not any(a <= m.start() and m.end() <= b for a, b in allowed)] == []
+    skip = {i for m in MAY_MISS.finditer(text) for i in range(*m.span())}
+    missed = [(i, new) for i, c in enumerate(text) if c in "0123456789" and i not in skip for new in (str((int(c) + 1) % 10), str((int(c) - 1) % 10)) if not bad_text(doc, text[:i] + new + text[i + 1:])]
+    assert [f"{text.count(chr(10), 0, i) + 1}行目: {text[max(0, i - 15):i]}[{text[i]}→{new}]{text[i + 1:i + 10]}" for i, new in missed] == []
 
 
-@pytest.mark.parametrize("old, new", [
-    ("232区画では1.70倍と1.60倍", "232区画では1.60倍と1.70倍"),
-    ("| 931 |", "| 913 |"),
-    ("米軍基地の中は1.04〜1.10倍", "米軍基地の中は1.07〜1.10倍"),
-    ("| 0.96(0.92〜0.99) |", "| 0.96(0.92〜0.98) |"),
-    ("| 300 | 98% | 98% | 32% | 18% |", "| 300 | 98% | 98% | 18% | 32% |"),
-    ("46か国は両方とも1倍より下", "45か国は両方とも1倍より下"),
+@pytest.mark.parametrize("doc, old, new", [
+    (RES, "232区画では1.70倍と1.60倍", "232区画では1.60倍と1.70倍"),
+    (RES, "| 931 |", "| 913 |"),
+    (RES, "| 300 | 98% | 98% | 32% | 18% |", "| 300 | 98% | 98% | 18% | 32% |"),
+    (RES, "46か国は両方とも1倍より下", "45か国は両方とも1倍より下"),
+    (RES, "国境から20km以内の家は539万棟", "国境から10km以内の家は539万棟"),
+    (RES, "| 緯度 | 日本 | 同じ緯度のほかの国 |", "| 緯度 | 同じ緯度のほかの国 | 日本 |"),
+    (RES, "| | 本物の国境 | 偽の国境 |", "| | 偽の国境 | 本物の国境 |"),
+    (RES, "| | 外国人10%以上 | 同じ市区町村の5%未満 |", "| | 同じ市区町村の5%未満 | 外国人10%以上 |"),
+    (RES, "その97%で南が北より多い", "その97%で北が南より多い"),
+    (RES, "米軍基地の中の931棟", "自衛隊の施設の中の931棟"),
+    (ART, "| 国 | 道の側に開いた家 | 道の反対側に開いた家 |", "| 国 | 道の反対側に開いた家 | 道の側に開いた家 |"),
+    (ART, "| 選んだ軒数 | 日本 | 海外の北半球 |", "| 選んだ軒数 | 海外の北半球 | 日本 |"),
 ])
-def test_result_rejects_wrong_values(old, new):
-    """ほかの所にある正しい数字と入れ替えても、結果の文書の誤りを見つける"""
-    assert DOCS[RES].count(old) == 1
-    assert bad_text(RES, DOCS[RES].replace(old, new))
+def test_rejects_swapped_meaning(doc, old, new):
+    """数字がほかの所では正しくても、値、見出し、主語の取り違えを見つける"""
+    assert DOCS[doc].count(old) == 1
+    assert bad_text(doc, DOCS[doc].replace(old, new))
 
 
 @pytest.mark.parametrize("doc", [ART, TOP, RES])
