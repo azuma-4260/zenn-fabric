@@ -1,6 +1,6 @@
 # 本集計の結果
 
-2026年12月30日に、Fabric の試用版(F4)で測った。数え方は [method.md](method.md)、数字の元は [fabric/results/](../../fabric/results/README.md)、図は `fabric/figures/`。
+2026年12月30日に、Fabric の試用版(F4)で測った。数え方は [method.md](method.md)、数字の元は [fabric/results/](../../fabric/results/README.md)、図は [images/minami/](../../images/minami)。
 ( )は95%区間。「南北比」は、南に開いた家 ÷ 北に開いた家。
 
 ## まとめ
