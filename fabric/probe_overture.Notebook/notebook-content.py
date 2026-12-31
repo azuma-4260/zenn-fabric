@@ -69,7 +69,7 @@ t_road = time.time() - t0
 
 m = measure(*wkb_coords(b.geometry[b.dataset == "OpenStreetMap"].tolist(), 3))
 q = m[m.heading.notna() & (m.area <= 300)].copy()
-L = r.geometry[(r.subtype == "road") & r["class"].isin(OVERTURE_ROADS)].tolist()
+L = r.geometry[(r.dataset == "OpenStreetMap") & (r.subtype == "road") & r["class"].isin(OVERTURE_ROADS)].tolist()
 q["road"], q["dist"] = road_angle(q.lon, q.lat, *wkb_coords(L, 2))
 q["open_dir"], q["road_dir"] = direction(q.heading), direction(q.road)
 

@@ -135,8 +135,8 @@ t0 = time.time()
 if kind == "overture":
     b = overture("buildings", "building", ["geometry", "sources"], 0)
     m = lib["measure_overture"](b[[s[0]["dataset"] == "OpenStreetMap" for s in b.sources]], cells)
-    r = overture("transportation", "segment", ["geometry", "subtype", "class"], 0.01)
-    r = lib["road_cells"](r[(r.subtype == "road") & r["class"].isin(lib["OVERTURE_ROADS"])].reset_index(drop=True))
+    r = overture("transportation", "segment", ["geometry", "subtype", "class", "sources"], 0.01)
+    r = lib["road_cells"](r[(r.subtype == "road") & r["class"].isin(lib["OVERTURE_ROADS"]) & [s[0]["dataset"] == "OpenStreetMap" for s in r.sources]].reset_index(drop=True))
 else:
     m, r = lib["measure_gsi"](gsi_blobs(), cells)
 t1 = time.time()

@@ -54,7 +54,7 @@ b = spark.table("stg_building").where(here).where("heading is not null")
 version = b.select("version").first()[0]
 if source == "overture":
     assert version == release, f"建物は {version}、道は {release}"
-ns = F.sum((F.abs(F.abs("heading") - 90) <= 45).cast("int") * (F.col("area") <= HOUSE).cast("int"))
+ns = F.sum(F.pmod(F.floor((F.col("heading") + 45.0) / 90.0).cast("int"), F.lit(4)).isin(1, 3).cast("int") * (F.col("area") <= HOUSE).cast("int"))
 keep = b.groupBy("cell_y", "cell_x").agg(ns.alias("ns")).where(f"ns >= {int(min_ns)}").select("cell_y", "cell_x").cache()
 print("区画", keep.count())
 b = b.join(F.broadcast(keep), ["cell_y", "cell_x"]).select([c.split()[0] for c in MEASURED.split(", ")][:7])
@@ -62,7 +62,7 @@ b = b.join(F.broadcast(keep), ["cell_y", "cell_x"]).select([c.split()[0] for c i
 if source == "gsi":
     r = spark.table("stg_road").where(here).select("cell_y", "cell_x", "geometry")
 else:
-    r = spark.read.parquet(*overture_files(release, "transportation", "segment")).where(F.col("subtype") == "road").where(F.col("class").isin(OVERTURE_ROADS))
+    r = spark.read.parquet(*overture_files(release, "transportation", "segment")).where("sources[0].dataset = 'OpenStreetMap'").where(F.col("subtype") == "road").where(F.col("class").isin(OVERTURE_ROADS))
     if bbox:
         w, s, e, n = (float(v) for v in bbox.split(","))
         r = r.where(f"bbox.xmax >= {w - .01} AND bbox.xmin <= {e + .01} AND bbox.ymax >= {s - .01} AND bbox.ymin <= {n + .01}")

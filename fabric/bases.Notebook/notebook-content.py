@@ -49,7 +49,7 @@ release = "2026-12-16.0"
 from pyspark.sql import functions as F
 
 here = f"region = '{region}' AND source = '{source}'"
-M = spark.read.parquet(*overture_files(release, "base", "land_use")).where("subtype = 'military'") \
+M = spark.read.parquet(*overture_files(release, "base", "land_use")).where("subtype = 'military'").where("sources[0].dataset = 'OpenStreetMap'") \
     .where("bbox.xmin > 122 AND bbox.xmax < 154 AND bbox.ymin > 20 AND bbox.ymax < 46") \
     .select("id", F.col("names.primary").alias("name"), "class", "geometry").toPandas().sort_values("id").reset_index(drop=True)
 M["kind"] = base_kind(M.name)
