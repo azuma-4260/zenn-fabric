@@ -53,7 +53,7 @@ Azure に公開されているこの地図を写しを作らずに読み、国�
 3. Zenn の設定でこのリポジトリと `main` を連携し、`published: false` のまま push して、Zenn の下書きで図が出ることを確かめる。
 4. 書き手が公開を決めたら、`published: true` にして push する。
 
-リポジトリを連携せず Zenn の画面で書く場合は、7枚の図を画面から載せ、記事の画像の場所を Zenn が出した URL に替える。
+リポジトリを連携せず Zenn の画面で書く場合は、8枚の図を画面から載せ、記事の画像の場所を Zenn が出した URL に替える。
 
 ## 守ること
 - 記事の公開、コンテストへの応募、有料の Fabric 容量の作成や起動は、書き手の確認を取ってから行う。
@@ -75,7 +75,7 @@ Azure に公開されているこの地図を写しを作らずに読み、国�
 | [idea/plan/check/fabric.md](idea/plan/check/fabric.md) | 試用版の容量、読み方、手元との照合の記録 |
 | [fabric/](fabric/README.md) | **Fabric で動かすもの**と再現の手順、集計表 |
 | [Power BI の画面](fabric/README.md#power-bi-の画面) | 世界地図と日本地図から場所を選べる画面。見るための条件も書いた |
-| [images/minami/](images/minami) | 記事の図。[figures.py](fabric/tools/figures.py) が作る |
+| [images/minami/](images/minami) | 記事の図。`7_power_bi.png` は [Power BI の画面](fabric/README.md#power-bi-の画面)を撮ったもの。ほかは [figures.py](fabric/tools/figures.py) が作る |
 | [idea/note.md](idea/note.md) | 下見の記録1。本筋、世界の町、米軍基地 |
 | [idea/derive/note.md](idea/derive/note.md) | 下見の記録2。日当たりか道か、外国人の多い街、北を当てる、国境 |
 | `idea/dialogue/`、`idea/attack/` | AI同士の話し合いと、AIからの批評の原文 |
