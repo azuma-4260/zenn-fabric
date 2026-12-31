@@ -1,6 +1,6 @@
 # 集計表
 
-[summarize.py](../tools/summarize.py) が作る。何を数えたかは [method.md](../../idea/plan/method.md) にある。どの表も、南か北に開いた建物が400棟以上ある区画だけを使う。
+[summarize.py](../tools/summarize.py) が作る。何を数えたかは [method.md](../../idea/plan/method.md) にある。区画別の表は南か北に開いた建物が400棟以上ある区画だけを使う。まとめの表(`*_group.csv`)の「全部」行は400棟未満の区画も含めた合計で、世界集計(`world_group.csv`)では400棟未満の区画で道の結び付けを省いているため、道を使わない `ns_all` と `ew_all` だけを載せている。
 
 | フォルダ | 元の地図 | 使うときの条件 |
 |---|---|---|
