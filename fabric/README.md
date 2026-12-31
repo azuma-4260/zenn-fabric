@@ -25,11 +25,11 @@ flowchart LR
 | `ingest_overture` | Overture の建物をショートカット越しに読んで測る |
 | `join_roads` | 建物に最寄りの道の方角を付ける |
 | `aggregate` | 棟数、比、95%区間を出し、CSV も書く |
-| `confirm` | 下見に使っていない場所だけで、太陽の力と道の力を計算し直す |
+| `confirm` | 当初の下見に重なる区画を除き、道の影響を除いた南北比と道の力を計算し直す |
 | `bases` | 米軍基地と自衛隊の施設の中と外を比べる |
 | `foreign` | 外国人の多い地域を、同じ市区町村のほかの地域と比べる |
 | `north` | 家の形だけで北を当てる |
-| `lookup` | 緯度と経度を入れると、その場所の南北比と2つの力を答える |
+| `lookup` | 緯度と経度を入れると、その場所の南北比、道の影響を除いた南北比、道の力を答える |
 | `probe_overture` | 小さい範囲を1回読み、つながるかと速さを確かめる |
 
 ## パイプラインに渡す値
@@ -141,7 +141,7 @@ Fabric の `aggregate` ノートブックは、建物が開いた方角と最寄
 | `fx.py get Files/export/名前.csv 手元/名前.csv` | Fabric が書き出した CSV の写し |
 | `summarize.py 手元のフォルダ` | `*_cells.csv` から国別・緯度別の集計表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる |
 | `figures.py` | [results/](results/README.md) の集計表から `figures/` の図を作る |
-| `check_article.py` | [記事の下書き](../article/draft.md) の数字が集計表と合っているかの確認 |
+| `check_article.py` | [記事の下書き](../article/draft.md) と [README.md](../README.md) の数字、[結果](../idea/plan/result.md) の主な数字が、集計表と合っているかの確認。記事と README.md は、照合していない数字が残っていても失敗する |
 
 国別・緯度別の集計では、`summarize.py` が道の側と反対側に開いた家の割合（`to_road`、`from_road`）と、南北と東西それぞれの道の力（`street_ns`、`street_ew`）も計算する。
 
