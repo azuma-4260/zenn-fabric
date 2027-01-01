@@ -362,6 +362,23 @@ def pm_dir(b):
         off[i] = off[i - 1] + size[i - 1]
     return ids, run, size, off - 1
 
+
+def fetch_part(url, etag, a, n):
+    """url の a バイト目から n バイトを取る。初めに見た ETag と違えば、ファイルが別の版に替わったとみて、取り直さずに止める"""
+    for i in range(5):
+        try:
+            q = urllib.request.Request(url, headers={"Range": f"bytes={a}-{a + n - 1}"})
+            with urllib.request.urlopen(q, timeout=120) as r:
+                if r.headers["ETag"] != etag:
+                    raise RuntimeError(f"取り込みの途中で地図の版が {etag} から {r.headers['ETag']} に替わった。初めから動かし直す")
+                b = r.read(n + 1)
+            if len(b) == n:
+                return b
+        except OSError:
+            pass
+        time.sleep(2 ** i)
+    raise RuntimeError(f"{a} から {n} バイトを取れない")
+
 # METADATA ********************
 
 # META {
@@ -807,6 +824,7 @@ import os
 import time
 
 T0 = time.time()
+EXPORT = "/lakehouse/default/Files/export"
 
 def read_bytes():
     """このセッションで Spark がこれまでに読んだ量"""
@@ -824,15 +842,50 @@ def log_run(step, version, **more):
     print(row)
 
 
-def save(df, table, source, version):
+def save(df, table, source, version, **stamp):
     """同じ範囲・同じ地図の行だけを入れ替える。何度動かしても同じ結果になる"""
     from delta.tables import DeltaTable
-    df = df.select(F.lit(region).alias("region"), F.lit(source).alias("source"), F.lit(version).alias("version"), "*")
+    stamp = {"region": region, "source": source, "version": version} | stamp
+    df = df.select(*[F.lit(v).cast("int" if k == "min_ns" else "string").alias(k) for k, v in stamp.items()], "*")
     w = df.write.format("delta").partitionBy("region", "source").mode("overwrite")
     # 前の実行が途中で失敗すると、名前だけで中身の無い表が残る。Delta の表として読めるときだけ、一部を入れ替える
     if DeltaTable.isDeltaTable(spark, f"Tables/{table}"):
-        w = w.option("replaceWhere", f"region = '{region}' AND source = '{source}'")
+        w = w.option("replaceWhere", f"region = '{region}' AND source = '{source}'").option("mergeSchema", "true")
     w.save(f"Tables/{table}")
+
+
+def version_of(source, *tables):
+    """この範囲と地図の行が、どの版の地図のものか。取り込みが途中で失敗すると、表ごとに版が違うことがある。そのときは止める"""
+    rows = {t: spark.table(t).where(f"region = '{region}' AND source = '{source}'").select("version").first() for t in tables}
+    versions = {t: r["version"] for t, r in rows.items() if r is not None}  # 道が1本も無い範囲では、道の表が空になる
+    if len(set(versions.values())) != 1:
+        raise ValueError(f"表ごとに地図の版が違う。取り込みから動かし直す: {versions}")
+    return versions[tables[0]]
+
+
+def run_of(source, *tables):
+    """この範囲と地図の結果が、どの実行のものか。地図の版、min_ns、join_roads が建物の表を作った時刻で見分ける。
+    tables の中に別の実行の結果が混ざっていれば止める。印を付ける前に作った行では、min_ns と built が None になる。
+    計算に使う表より先に呼ぶ。後に呼ぶと、その間に表が入れ替わったとき、古い値に新しい印が付く"""
+    runs = {}
+    for t in tables:
+        r = spark.table(t).where(f"region = '{region}' AND source = '{source}'").select("version", "min_ns", "built").first()
+        if r is None:
+            raise ValueError(f"{t} に {region} の {source} の結果が無い")
+        runs[t] = r.asDict()
+    run = runs[tables[0]]
+    if any(r != run for r in runs.values()):
+        raise ValueError(f"別の実行の結果が混ざっている。join_roads と aggregate を続けて動かし直す: {runs}")
+    return {"source": source} | run
+
+
+def export(df, table, run):
+    """公開する表のもとになる CSV を書く。取り忘れや動かし忘れを summarize.py が見つけられるように、どの実行の結果かを前の列に付ける。
+    書き終えてから名前を付け替えるので、途中で失敗しても、書きかけの CSV は残らない"""
+    os.makedirs(EXPORT, exist_ok=True)
+    df = df.reset_index(drop=True)
+    pd.concat([pd.DataFrame({"region": region} | run, index=df.index), df], axis=1).to_csv(f"{EXPORT}/writing.tmp", index=False)
+    os.replace(f"{EXPORT}/writing.tmp", f"{EXPORT}/{region}_{run['source']}_{table}.csv")
 
 
 def stop_if_empty(source):
@@ -848,7 +901,7 @@ def stop_if_empty(source):
         if DeltaTable.isDeltaTable(spark, f"Tables/{t}"):
             DeltaTable.forPath(spark, f"Tables/{t}").delete(f"region = '{region}' AND source = '{source}'")
     for k in ("cells", "group"):
-        p = f"/lakehouse/default/Files/export/{region}_{source}_{k}.csv"
+        p = f"{EXPORT}/{region}_{source}_{k}.csv"
         if os.path.exists(p):
             os.remove(p)
     end = f"国土地理院の地図には、この範囲の建物が無いので省いた: {region} {bbox}"

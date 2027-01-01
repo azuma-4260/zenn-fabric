@@ -48,17 +48,16 @@ source = "gsi"
 from pyspark.sql import functions as F
 
 here = f"region = '{region}' AND source = '{source}'"
-b = spark.table("building").where(here).where(F.col("area") <= HOUSE).select("version", "cell_y", "cell_x", "heading")
-version = b.select("version").first()[0]
+b = spark.table("building").where(here).where(F.col("area") <= HOUSE).select("cell_y", "cell_x", "heading")
+run = run_of(source, "building", "cell_stats")
 k = ["cell_y", "cell_x"]
 o = b.groupBy(k).applyInPandas(lambda d: north_guess(d), "cell_y int, cell_x int, houses long, n int, south double, sunny double")
-save(o, "north", source, version)
+save(o, "north", **run)
 c = spark.table("cell_stats").where(here).where("enough").select(*k, "country", "country_ja", "lat_band")
 r = spark.table("north").where(here).join(c, k).toPandas()
-os.makedirs("/lakehouse/default/Files/export", exist_ok=True)
-r.drop(columns=["region", "source"]).to_csv(f"/lakehouse/default/Files/export/{region}_{source}_north.csv", index=False)
+export(r.drop(columns=["region", *run]), "north", run)
 print(r.groupby("n").agg(cells=("south", "count"), short=("south", lambda s: s.isna().sum()), median=("south", "median"), over90=("south", lambda s: (s >= .9).sum())))
-log_run("north", version, source=source, cells=int(r[k].drop_duplicates().shape[0]))
+log_run("north", run["version"], source=source, cells=int(r[k].drop_duplicates().shape[0]))
 
 # METADATA ********************
 

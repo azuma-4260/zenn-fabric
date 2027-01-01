@@ -52,7 +52,7 @@ from pyspark.sql import functions as F
 here = f"region = '{region}' AND source = '{source}'"
 b = spark.table("stg_building").where(here).where("heading is not null")
 stop_if_empty(source)
-version = b.select("version").first()[0]
+version = version_of(source, "stg_building", *(["stg_road"] if source == "gsi" else []))
 if source == "overture":
     assert version == release, f"建物は {version}、道は {release}"
 ns = F.sum(F.pmod(F.floor((F.col("heading") + 45.0) / 90.0).cast("int"), F.lit(4)).isin(1, 3).cast("int") * (F.col("area") <= HOUSE).cast("int"))
@@ -76,8 +76,9 @@ else:
 r = r.join(F.broadcast(keep), ["cell_y", "cell_x"])
 k = ["cell_y", "cell_x"]
 out = b.groupBy(k).cogroup(r.groupBy(k)).applyInPandas(join_road_or_none, BUILDING)
-save(out, "building", source, version)
-log_run("join_roads", version, source=source, cells=keep.count(), buildings=spark.table("building").where(here).count())
+stamp = {"min_ns": int(min_ns), "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+save(out, "building", source, version, **stamp)
+log_run("join_roads", version, source=source, **stamp, cells=keep.count(), buildings=spark.table("building").where(here).count())
 
 # METADATA ********************
 

@@ -253,7 +253,8 @@ S = border_segments([wkb_lines(g) for g in D.geometry], pd.factorize(D.division_
 print("国境の線", len(D), "争いあり", int(D.is_disputed.sum()), "線分", len(S))
 
 b = spark.table("building").where(here).where(F.col("area") <= HOUSE)
-version = b.select("version").first()[0]
+run = run_of(source, "building", "cell_stats")
+version = run["version"]
 assert version == release, f"建物は {version}、国境は {release}"
 for k, v in (("place_y", "lat"), ("place_x", "lon")):
     b = b.withColumn(k, F.floor(F.col(v) * PLACE).cast("int"))
@@ -322,12 +323,11 @@ P.insert(3, "a_ja", P.a.map(ja))
 P.insert(4, "b_ja", P.b.map(ja))
 
 G = summary(P)
-os.makedirs("/lakehouse/default/Files/export", exist_ok=True)
-P.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_borders.csv", index=False)
-G.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_borders_summary.csv", index=False)
-t.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_borders_counts.csv", index=False)
+export(P, "borders", run)
+export(G, "borders_summary", run)
+export(t, "borders_counts", run)
 print(G.to_string())
-pd.DataFrame([{"lines": len(D), "disputed_lines": int(D.is_disputed.sum()), "segments": len(S)} | counts]).to_csv(f"/lakehouse/default/Files/export/{region}_{source}_borders_run.csv", index=False)
+export(pd.DataFrame([{"lines": len(D), "disputed_lines": int(D.is_disputed.sum()), "segments": len(S)} | counts]), "borders_run", run)
 log_run("borders", version, lines=len(D), pairs=int(((P.kind == "border") & (P.measure == "ns")).sum()), **counts)
 
 # METADATA ********************
