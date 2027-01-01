@@ -1,4 +1,4 @@
-"""公開した区画別の棟数から、約100km四方のまとまりを単位にした95%区間と、日本の区画を建物の多さで分けた表を作る。
+"""公開した区画別の棟数から、約100km四方のまとまりを単位にした95%区間と、日本の区画を建物の多さで分けた表、面積や条件を変えて数え直した表を作る。
 Fabric が書き出した CSV は要らない。summarize.py で *_counts.csv を作り直したら、これも動かす。
 uv run --with numpy --with pandas python fabric/tools/wide.py
 """
@@ -67,6 +67,16 @@ def density(t):
     return pd.DataFrame(rows)
 
 
+def with_now(t):
+    """条件を変えた棟数の表に、今の条件(40〜300㎡)の行を足す。面積の初めの3つの帯を足すと、今の条件になる"""
+    now = t[t.limit.isin(["40-80", "80-150", "150-300"])].groupby(["cell_y", "cell_x"], as_index=False)[COUNTS].sum()
+    return pd.concat([now.assign(limit="40-300"), t], ignore_index=True)
+
+
+def thresholds(t):
+    return pd.DataFrame({"limit": k, "n": int(d[[c for c in COUNTS if c[0] in "SN"]].to_numpy().sum())} | wide(d, ("ns_all", "ew_all", "ns_side", "ew_side", "ns_n", "ns_s", "sun", "street")) for k, d in with_now(t).groupby("limit", sort=False))
+
+
 def countries(t):
     return pd.DataFrame({"country": k, "country_ja": ja} | wide(d, ("ns_side", "ew_side", "ew_over_ns", "sun", "street")) for (k, ja), d in t.groupby(["country", "country_ja"])).sort_values(["cells", "country"], ascending=[False, True])
 
@@ -82,7 +92,8 @@ def latitude(t):
 
 def tables():
     gsi, osm = load("gsi"), load("overture")
-    return {"gsi/japan_density.csv": density(gsi[gsi.pilot == 0]), "overture/japan_density.csv": density(osm[osm.country == "JPN"]),
+    return {f"{k}/japan_thresholds.csv": thresholds(pd.read_csv(R / k / "japan_thresholds_counts.csv")) for k in ("gsi", "overture")} | {
+            "gsi/japan_density.csv": density(gsi[gsi.pilot == 0]), "overture/japan_density.csv": density(osm[osm.country == "JPN"]),
             "overture/world_countries_wide.csv": countries(osm), "overture/world_latitude_wide.csv": latitude(osm)}
 
 

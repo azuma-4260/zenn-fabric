@@ -99,6 +99,13 @@ for region, source in (("japan", "gsi"), ("world", "overture")):
         if f.exists():
             # 国の符号の NA(ナミビア)を空欄と読み違えない
             write(pd.read_csv(f, keep_default_na=False, na_values=[""]), "overture" if t.startswith("bases") else source, f"{region}_{t}.csv")
+    f = src / f"{region}_{source}_thresholds.csv"
+    if f.exists():
+        t = pd.read_csv(f)
+        v = set(t.version) | set(pd.read_csv(src / f"{region}_{source}_group.csv").version)
+        if len(v) > 1:
+            sys.exit(f"{f.name}: 条件を変えた数え直しと集計で地図の版が違う {v}。thresholds も動かし直す")
+        write(t.drop(columns="version"), source, "japan_thresholds_counts.csv")
     f = src / f"{region}_{source}_north.csv"
     if f.exists():
         n = pd.read_csv(f)
