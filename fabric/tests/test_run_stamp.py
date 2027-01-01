@@ -47,7 +47,7 @@ def good(tmp_path_factory):
     for t in ("capitals", "foreign"):
         put(p, "japan", "gsi", t, any_table)
     for source in ("gsi", "overture"):
-        put(p, "kagawa_roofs", source, "roofs", any_table)
+        put(p, "kagawa_roofs", source, "roofs", any_table.assign(big_from=1000.0))
     for t in ("bases", "bases_each"):
         put(p, "japan", "gsi", t, any_table, release=OSM)
     for t in ("borders", "borders_summary", "borders_counts", "borders_run", "countries", "north_countries"):
@@ -99,6 +99,9 @@ def part(name, f):
     (lambda src: (src / "japan_gsi_north.csv").unlink(), "japan_gsi_north.csv"),
     (stale("world_overture_countries", built="world-overture-0"), "world_overture_countries.csv"),
     (lambda src: (src / "world_overture_north_countries.csv").unlink(), "world_overture_north_countries.csv"),
+    (lambda src: (src / "kagawa_roofs_gsi_roofs.csv").unlink(), "kagawa_roofs_gsi_roofs.csv"),
+    (stale("kagawa_roofs_gsi_roofs", version="etag-0"), "kagawa_roofs_gsi_roofs.csv"),
+    (stale("kagawa_roofs_overture_roofs", big_from=2000), "kagawa_roofs_overture_roofs.csv"),
     (stale("japan_gsi_confirm", version="etag-0"), "japan_gsi_confirm.csv"),
     (stale("japan_gsi_foreign", built="japan-gsi-0"), "japan_gsi_foreign.csv"),
     (stale("world_overture_borders", built="world-overture-0"), "world_overture_borders.csv"),
@@ -230,14 +233,17 @@ def test_download_stops_when_the_file_changes(server):
 
 
 def test_pipeline_counts_roofs_only_when_asked():
-    """big_from は、2つの取り込みと roofs に同じ値で渡る。roofs は、2つの地図の集計が済んでから動く"""
+    """面積の下限は取り込みにだけ渡る。roofs は、2つの地図の集計が済んでから、選んだ地図だけを数える"""
     top = json.loads((FABRIC / "minami.DataPipeline/pipeline-content.json").read_text())["properties"]
     assert top["parameters"]["big_from"]["defaultValue"] == ""
     assert [a["name"] for a in top["activities"]] == ["use_gsi", "use_overture", "use_roofs", "use_extra"]
     assert [[d["activity"] for d in a["dependsOn"]] for a in top["activities"]] == [[], ["use_gsi"], ["use_overture"], ["use_roofs"]]
     inner = {a["name"]: a["typeProperties"]["parameters"] for t in top["activities"] for a in t["typeProperties"]["ifTrueActivities"]}
+    assert top["activities"][2]["typeProperties"]["expression"]["value"] == "@not(empty(pipeline().parameters.big_from))", "値を渡したときだけ動く"
+    assert [a["typeProperties"]["notebookId"] for a in top["activities"][2]["typeProperties"]["ifTrueActivities"]] == ["{{roofs.Notebook}}"]
     value = "@pipeline().parameters.big_from"
-    assert {k for k, p in inner.items() if p.get("big_from", {}).get("value", {}).get("value") == value} == {"ingest_gsi", "ingest_overture", "roofs"}
+    assert {k for k, p in inner.items() if p.get("big_from", {}).get("value", {}).get("value") == value} == {"ingest_gsi", "ingest_overture"}
+    assert inner["roofs"]["maps"]["value"]["value"] == "@pipeline().parameters.maps", "選んでいない地図の、前の結果を数えない"
 
 
 def test_pipeline_makes_every_file_to_publish():

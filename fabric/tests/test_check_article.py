@@ -123,6 +123,11 @@ def test_rejects_broken_thresholds(source, cell, limit, move):
         tables[source] = t
 
 
+def test_rejects_roofs_of_another_size(monkeypatch):
+    monkeypatch.setitem(check["bad_tables"].__globals__, "roofs_osm", check["roofs_osm"].assign(big_from=2000))
+    assert any(s.startswith("overture/kagawa_roofs.csv") for s in check["bad_tables"]())
+
+
 @pytest.mark.parametrize("lat, lon, want", [(None, None, None), ("34.9", "140.9", "分からない")])
 def test_python_in_the_article_prints_what_is_written(monkeypatch, lat, lon, want):
     """記事に載せた Python を動かすと、記事に書いた出力になる。公開した表は、GitHub の代わりに手元から読む"""

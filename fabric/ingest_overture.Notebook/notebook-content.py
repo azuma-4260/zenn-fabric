@@ -60,7 +60,7 @@ def work(it):
         yield measure_overture(d, cells, keep)
 
 
-save(b.select("geometry").mapInPandas(work, MEASURED), "stg_building", "overture", release)
+save(b.select("geometry").mapInPandas(work, MEASURED), "stg_building", "overture", release, big_from=big_from)
 log_run("ingest_overture", release)
 
 # METADATA ********************

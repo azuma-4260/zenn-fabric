@@ -1,6 +1,6 @@
 # 集計表
 
-[summarize.py](../tools/summarize.py) が作る。国別と緯度別の表(`world_countries.csv`、`*_latitude.csv`、`world_north_countries.csv`)は、Fabric の `countries` ノートブックが計算したものを写す。何を数えたかは [method.md](../../idea/plan/method.md) にある。区画別の表は、香川県の `kagawa_counts.csv` を除いて、南か北に開いた建物が400棟以上ある区画だけを使う。まとめの表(`*_group.csv`)の「全部」行は400棟未満の区画も含めた合計で、世界集計(`world_group.csv`)では400棟未満の区画で道の結び付けを省いているため、道を使わない `ns_all` と `ew_all` だけを載せている。
+[summarize.py](../tools/summarize.py) が作る。国別と緯度別の表(`world_countries.csv`、`*_latitude.csv`、`world_north_countries.csv`)は、Fabric の `countries` ノートブックが計算したものを写す。何を数えたかは [method.md](../../idea/plan/method.md) にある。家の向きを扱う区画別の表は、香川県の `kagawa_counts.csv` を除いて、南か北に開いた建物が400棟以上ある区画だけを使う。まとめの表(`*_group.csv`)の「全部」行は400棟未満の区画も含めた合計で、世界集計(`world_group.csv`)では400棟未満の区画で道の結び付けを省いているため、道を使わない `ns_all` と `ew_all` だけを載せている。
 
 | フォルダ | 元の地図 | 使うときの条件 |
 |---|---|---|

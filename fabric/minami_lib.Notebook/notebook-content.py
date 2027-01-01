@@ -931,10 +931,10 @@ def stop_if_empty(source):
     if source != "gsi":
         raise ValueError(f"この範囲に建物が無い: {region} {bbox}")
     from delta.tables import DeltaTable
-    for t in ("stg_building", "stg_road", "building", "cell_stats", "group_stats"):
+    for t in ("stg_building", "stg_road", "building", "cell_stats", "group_stats", "roof_stats"):
         if DeltaTable.isDeltaTable(spark, f"Tables/{t}"):
             DeltaTable.forPath(spark, f"Tables/{t}").delete(f"region = '{region}' AND source = '{source}'")
-    for k in ("cells", "group"):
+    for k in ("cells", "group", "roofs"):
         p = f"{EXPORT}/{region}_{source}_{k}.csv"
         if os.path.exists(p):
             os.remove(p)

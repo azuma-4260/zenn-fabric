@@ -17,6 +17,7 @@ C = lib["COUNTS"]
 KEEP = ["cell_y", "cell_x", "lat", "lon", "country", "country_ja", "lat_band", "n_all", "n_house", "notched", "ns_all", "ns_all_lo", "ns_all_hi", "ns_all_n",
         "ew_all", "ns_side", "ns_side_lo", "ns_side_hi", "ns_side_n", "sun", "sun_lo", "sun_hi", "street", "street_lo", "street_hi"]
 STAMP = ["region", "source", "version", "min_ns", "built"]  # minami_lib の export が CSV に付ける、どの実行の結果かの印
+ROOF_FROM = 1000  # 広い屋根の例で数える面積の下限(m2)
 # 公開に要る CSV。region、地図、手順どおりの min_ns、表の名前
 RUNS = [
     ("kagawa", "gsi", "0", ["cells", "group"]),
@@ -70,6 +71,8 @@ def load(src):
                 bad.append(f"{f.name}: 中身は {run.region} の {run.source}")
             if run.min_ns != min_ns:
                 bad.append(f"{f.name}: min_ns が {run.min_ns}。手順では {min_ns}")
+            if name == "roofs" and set(d.big_from) != {ROOF_FROM}:
+                bad.append(f"{f.name}: big_from が {sorted(set(d.big_from))}。手順では {ROOF_FROM}")
             built.setdefault(run.built, []).append(f.name)
             versions[source].setdefault(run.version, []).append(f.name)
             if "release" in need:

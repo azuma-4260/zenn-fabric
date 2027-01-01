@@ -93,7 +93,7 @@ if bbox:
     e = e[ix[e.x] & iy[e.y]].reset_index(drop=True)
 if len(e) == 0:
     # 初めての実行でも、次のノートブックが読む表を作っておく
-    save(spark.createDataFrame([], MEASURED), "stg_building", "gsi", version)
+    save(spark.createDataFrame([], MEASURED), "stg_building", "gsi", version, big_from=big_from)
     log_run("ingest_gsi", version, tiles=0)
     stop_if_empty("gsi")
 e["chunk"] = e["off"] // CHUNK
@@ -150,7 +150,7 @@ stage = f"Files/stage/gsi/{region}"
 out.write.mode("overwrite").parquet(stage)
 spark.conf.unset("spark.sql.execution.arrow.maxRecordsPerBatch")
 s = spark.read.parquet(stage)
-save(s.where("geometry is null").drop("geometry"), "stg_building", "gsi", version)
+save(s.where("geometry is null").drop("geometry"), "stg_building", "gsi", version, big_from=big_from)
 save(s.where("geometry is not null").select("cell_y", "cell_x", "geometry"), "stg_road", "gsi", version)
 notebookutils.fs.rm(stage, True)
 log_run("ingest_gsi", version, tiles=len(e), landed_bytes=got, landed_seconds=round(t_land))
