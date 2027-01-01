@@ -52,7 +52,8 @@ stop_if_empty(source)
 b = spark.table("building").where(here).where(F.col("area") <= HOUSE)
 if b.isEmpty():
     raise ValueError("最寄りの道を探した建物が1棟も無いので集計できない。min_ns を 0 にするか、範囲を広げる")
-version = b.select("version").first()[0]
+run = run_of(source, "building")
+version = version_of(source, "building", "stg_building")
 part = lambda v, c: F.greatest(F.lit(0), F.least(F.lit(BLOCKS - 1), F.floor((F.col(v) * CELL - F.col(c)) * BLOCKS)))
 w = b.withColumn("block", (part("lat", "cell_y") * BLOCKS + part("lon", "cell_x")).cast("int")) \
     .withColumn("k", F.concat("open_dir", F.lit("_"), F.coalesce("road_dir", F.lit("X")))) \
@@ -96,11 +97,10 @@ else:
     g_all = group_stats(c).assign(cells_used="全部")
 g = pd.concat([g_enough, g_all], ignore_index=True)
 c_out = c.drop(columns=["stg_E", "stg_N", "stg_W", "stg_S"])
-save(spark.createDataFrame(c_out), "cell_stats", source, version)
-save(spark.createDataFrame(g), "group_stats", source, version)
-os.makedirs("/lakehouse/default/Files/export", exist_ok=True)
-c_out.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_cells.csv", index=False)
-g.assign(version=version).to_csv(f"/lakehouse/default/Files/export/{region}_{source}_group.csv", index=False)
+save(spark.createDataFrame(c_out), "cell_stats", **run)
+save(spark.createDataFrame(g), "group_stats", **run)
+export(c_out, "cells", run)
+export(g, "group", run)
 print(c_out[COUNTS].sum().to_dict(), c_out[["n_all", "n_house", "n_lost"]].sum().to_dict())
 print(g.to_string())
 log_run("aggregate", version, source=source, cells=len(c_out), enough=int(c_out.enough.sum()),

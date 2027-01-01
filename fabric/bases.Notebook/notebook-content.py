@@ -83,7 +83,7 @@ def work(d):
 
 
 b = spark.table("building").where(here)
-version = b.select("version").first()[0]
+run = run_of(source, "building")
 r = b.join(F.broadcast(cells), ["cell_y", "cell_x"]).select("cell_y", "cell_x", "lon", "lat", "area", "open_dir", "road_dir") \
     .groupBy("cell_y", "cell_x").applyInPandas(work, "base int, place string, block long, house boolean, open_dir string, road_dir string, n long").toPandas()
 r["kind"], r["name"] = r.base.map(M.kind), r.base.map(M.name)
@@ -119,12 +119,11 @@ for k, d in t.groupby(["kind", "name", "place", "house"]):
     c = lambda q: int(q.n.sum())
     each.append(dict(zip(["kind", "name", "place", "house"], k)) | {"south": c(d[d.open_dir == "S"]), "north": c(d[d.open_dir == "N"]), "south_side": c(d[d.side & (d.open_dir == "S")]), "north_side": c(d[d.side & (d.open_dir == "N")])})
 R, E = pd.DataFrame(rows), pd.DataFrame(each)
-os.makedirs("/lakehouse/default/Files/export", exist_ok=True)
-R.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_bases.csv", index=False)
-E.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_bases_each.csv", index=False)
+export(R, "bases", run | {"release": release})
+export(E, "bases_each", run | {"release": release})
 print(R.to_string())
 print("共用", int(r[r.place == "shared"].n.sum()))
-log_run("bases", f"{version} / {release}", facilities={k: int(v) for k, v in M.kind.value_counts().items()}, shared=int(r[r.place == "shared"].n.sum()))
+log_run("bases", f"{run['version']} / {release}", facilities={k: int(v) for k, v in M.kind.value_counts().items()}, shared=int(r[r.place == "shared"].n.sum()))
 
 # METADATA ********************
 

@@ -71,10 +71,9 @@ from pyspark.sql import functions as F
 
 here = f"region = '{region}' AND source = '{source}'"
 k = ["cell_y", "cell_x"]
-cells = spark.table("cell_stats").where(here).where("enough AND country = 'JPN'").select(*k, *COUNTS, "version").toPandas().sort_values(k)
-version, cells = cells.version.iloc[0], cells.set_index(k)[COUNTS]
+run = run_of(source, "building", "cell_stats")
+cells = spark.table("cell_stats").where(here).where("enough AND country = 'JPN'").select(*k, *COUNTS).toPandas().sort_values(k).set_index(k)[COUNTS]
 b = spark.table("building").where(here).join(F.broadcast(spark.createDataFrame(cells.index.to_frame(index=False))), k)
-assert [r.version for r in b.select("version").distinct().collect()] == [version], "建物の表と区画の表で、地図の版が違う"
 parts = {}
 for name, (keep, far) in LIMITS.items():
     road = F.when(F.col("road_m") <= far, F.col("road_dir"))
@@ -82,11 +81,10 @@ for name, (keep, far) in LIMITS.items():
     parts[name] = w.set_index(k).reindex(cells.index)[COUNTS].fillna(0).astype("int64")
 assert (parts["40-80"] + parts["80-150"] + parts["150-300"]).equals(cells), "3つの帯の合計が、区画の表の棟数と違う"
 out = pd.concat(parts, names=["limit"]).reset_index()
-os.makedirs("/lakehouse/default/Files/export", exist_ok=True)
-out.assign(version=version).to_csv(f"/lakehouse/default/Files/export/{region}_{source}_thresholds.csv", index=False)
+export(out, "thresholds", run)
 g = pd.concat([group_stats(v.reset_index()).assign(limit=n) for n, v in ({"今の条件": cells} | parts).items()])
 print(g.pivot(index="limit", columns="name", values="ratio").loc[["今の条件", *LIMITS]].round(4).to_string())
-log_run("thresholds", version, source=source, cells=len(cells), buildings=int(out[COUNTS].to_numpy().sum()))
+log_run("thresholds", run["version"], source=source, cells=len(cells), buildings=int(out[COUNTS].to_numpy().sum()))
 
 # METADATA ********************
 

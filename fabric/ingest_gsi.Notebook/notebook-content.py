@@ -53,22 +53,10 @@ URL = "https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pm
 CHUNK = 32 << 20
 SAME = 4  # 国土地理院のサーバーに同時につなぐ数
 
-
-def fetch(a, n):
-    for i in range(5):
-        try:
-            q = urllib.request.Request(URL, headers={"Range": f"bytes={a}-{a + n - 1}"})
-            b = urllib.request.urlopen(q, timeout=120).read()
-            if len(b) == n:
-                return b
-        except OSError:
-            pass
-        time.sleep(2 ** i)
-    raise RuntimeError(f"{a} から {n} バイトを取れない")
-
-
 r = urllib.request.urlopen(urllib.request.Request(URL, method="HEAD"), timeout=60)
-version = r.headers["ETag"].strip('"')
+etag = r.headers["ETag"]
+version = etag.strip('"')
+fetch = lambda a, n: fetch_part(URL, etag, a, n)
 h = struct.unpack("<8Q", fetch(8, 64))  # 目次の位置と長さ
 root = pm_dir(fetch(h[0], h[1]))
 leaf = fetch(h[4], h[5])

@@ -158,8 +158,8 @@ PILOT = [  # 種類, 名前, 西, 南, 東, 北
 from pyspark.sql import functions as F
 
 here = f"region = '{region}' AND source = '{source}'"
+run = run_of(source, "cell_stats", "building")
 c = spark.table("cell_stats").where(here).drop("region", "source").toPandas()
-version = c.version.iloc[0]
 seen = np.zeros(len(c), bool)
 for _, _, w, s, e, n in PILOT:
     seen |= ((c.cell_x < e * CELL) & (c.cell_x + 1 > w * CELL) & (c.cell_y < n * CELL) & (c.cell_y + 1 > s * CELL)).to_numpy()
@@ -174,12 +174,11 @@ no, names = pd.factorize(d.city)
 city = cell_stats(d.assign(cell_y=no, cell_x=0))
 city.insert(0, "city", [names[i] for i in city.cell_y])
 city = city.drop(columns=["cell_y", "cell_x"])
-os.makedirs("/lakehouse/default/Files/export", exist_ok=True)
-g.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_confirm.csv", index=False)
-city.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_capitals.csv", index=False)
+export(g, "confirm", run)
+export(city, "capitals", run)
 print(g.to_string())
 print(city[["ns_all", "ns_side", "ns_n", "ns_s", "sun", "street"]].describe().to_string())
-log_run("confirm", version, unseen=int((c.enough & ~seen).sum()), seen=int((c.enough & seen).sum()))
+log_run("confirm", run["version"], unseen=int((c.enough & ~seen).sum()), seen=int((c.enough & seen).sum()))
 
 # METADATA ********************
 

@@ -54,7 +54,7 @@ from pyspark.sql import functions as F
 
 here = f"region = '{region}' AND source = '{source}'"
 b = spark.table("building").where(here).where(F.col("area") <= HOUSE)
-version = b.select("version").first()[0]
+run = run_of(source, "building")
 
 
 @F.pandas_udf("long")
@@ -157,11 +157,10 @@ for th in (0.10, 0.05, 0.15):
     if th == 0.10:
         top = pd.Series([name[sorted(t)[0]] for t in G.towns]).value_counts().head(20)
 R = pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan)
-os.makedirs("/lakehouse/default/Files/export", exist_ok=True)
-R.to_csv(f"/lakehouse/default/Files/export/{region}_{source}_foreign.csv", index=False)
+export(R, "foreign", run)
 print(R.to_string())
 print(top.to_dict())
-log_run("foreign", version, meshes=len(d), top={k: int(v) for k, v in top.items()})
+log_run("foreign", run["version"], meshes=len(d), top={k: int(v) for k, v in top.items()})
 
 # METADATA ********************
 
