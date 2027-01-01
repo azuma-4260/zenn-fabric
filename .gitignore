@@ -12,3 +12,6 @@ idea/*/out/*.json
 
 # Fabric のツールが作る一時ファイル
 .pytest_cache/
+
+# Fabric から取った CSV。世界の区画の表は約200MBある
+/export/
