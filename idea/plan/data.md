@@ -20,6 +20,27 @@
 - **Overture の `sources` 確認(2026-12-16.0)**: `transportation/segment`(`subtype = 'road'`、対象6種)の全世界を調べたところ、OpenStreetMap が 202,656,449件、TomTom が 322,328件(0.16%)、複数ソース混在が 0件だった。`base/land_use`(`subtype = 'military'`、日本の範囲)は 5,924件すべてが OpenStreetMap のみだった。TomTom 由来を含めないよう、`ingest_overture` に加えて `join_roads`・`bases`・`local_run.py`・`probe_overture` も `sources[0].dataset = 'OpenStreetMap'` で絞る形にそろえた。
 - **国境の線の `sources` 確認(2026-12-16.0)**: `divisions` には geoBoundaries など、OpenStreetMap ではない出典(CC BY 4.0)のデータも入りうる。陸の国境374本はすべて OpenStreetMap だけだった。このうち47本は `is_disputed` が付いた線(国どうしが争っている国境と、境が不明で推定した国境)で、比較から外す。`type=division` から使うのは、国の符号と名前だけ。
 
+### Overture の次の版を使うとき
+`sources` の1件ごとに、どの部分の出典かを示す `property` がある。`""` は地物の全体、`/geometry` は形だけの出典([公式の定義](https://github.com/overturemaps/schema/blob/main/packages/overture-schema-common/src/overture/schema/common/sources.py))。`/geometry` が別にあれば、形の出典は全体の出典と違うことがある。
+
+ノートブックは `sources[0]` だけを見て OpenStreetMap のものを選ぶ。先頭が全体の出典とは限らない。`2026-12-16.0` の香川の範囲(東経133.45〜134.45度、北緯34.0〜34.6度)でも、道路の23,647件は先頭が `/routes`(路線名)の出典だった。この範囲の建物、道路、施設の輪郭に、`/geometry` の出典は無かった。
+
+版を替えたら、取り込む前に次を確かめる。
+
+1. `%run minami_lib` の後で次を動かし、3つとも0件になることを見る。数えるのは、ノートブックが選ぶもののうち、全体か形の出典に OpenStreetMap ではないものがある地物。
+
+   ```python
+   release = "新しい版の番号"
+   other = "exists(sources, s -> (s.property = '' OR s.property LIKE '/geometry%') AND s.dataset <> 'OpenStreetMap')"
+   for theme, kind, where in (("buildings", "building", "true"), ("transportation", "segment", "subtype = 'road'"), ("base", "land_use", "subtype = 'military'")):
+       d = spark.read.parquet(*overture_files(release, theme, kind)).where(where).where("sources[0].dataset = 'OpenStreetMap'")
+       print(kind, d.where(other).count())
+   ```
+
+2. 0件でなければ、`ingest_overture`、`join_roads`、`bases`、`local_run.py`、`outlines.py` の絞り込みに、上の `other` に当てはまらないという条件を足して、その地物を外す。外さずに使うなら、その出典の規約を確かめ、1節と2節の表、図の出典に足す。
+
+`borders` は `sources` のすべてが OpenStreetMap の線だけを使うので、この確認は要らない。この式は、香川の範囲の実データ(3つとも0件)と、`/geometry` や全体の出典だけを別のデータにした作り物の行(見つかる)で、手元の Spark 3.5 を使って確かめた。Fabric では動かしておらず、全世界の建物の `/geometry` も調べていない。
+
 ## 2. 記事と図に書く出典
 記事の末尾に全部を書き、地図の図には、その図で使ったものを図の中か説明に書く。
 
