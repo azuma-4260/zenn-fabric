@@ -68,6 +68,12 @@ def test_ratio_without_interval(capsys):
         assert f"南北比 {r.ns_all:.2f}倍({r.ns_all_lo:.2f}〜{r.ns_all_hi:.2f})" in out
 
 
+@pytest.mark.parametrize("end", ["ns_all_lo", "ns_all_hi"])
+def test_half_an_interval_is_no_interval(capsys, end):
+    row = WORLD.iloc[:1].assign(cell_y=700, cell_x=2715, **{end: float("nan")})
+    assert f"南北比 {row.ns_all.iloc[0]:.2f}倍(95%区間は計算できない)" in lookup(capsys, 35.01, 135.76, row)
+
+
 def test_ratio_that_cannot_be_made(capsys):
     r = WORLD[WORLD.ns_side.isna()].iloc[0]
     out = lookup(capsys, (r.cell_y + 0.5) / 20, (r.cell_x + 0.5) / 20)
