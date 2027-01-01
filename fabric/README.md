@@ -13,6 +13,9 @@ flowchart LR
   S --> E[join_roads]
   E --> F[(building<br>1棟1行)]
   F --> G[aggregate]
+  S -->|全部の棟数| G
+  W[Natural Earth<br>国の境目] --> G
+  S -->|big_from を渡したとき| V[roofs] --> Z[(roof_stats<br>広い屋根)]
   G --> H[(cell_stats<br>1区画1行)]
   G --> I[(group_stats<br>まとめ)]
   F --> X[confirm・bases・foreign]
@@ -178,6 +181,8 @@ FX_WAIT=1200 uv run --with ms-fabric-cli python fabric/tools/fx.py run minami \
 ```
 
 - 結果は `roof_stats` 表と、`Files/export/` の `kagawa_roofs_gsi_roofs.csv`、`kagawa_roofs_overture_roofs.csv` に出る。答え合わせには、[国土地理院](results/gsi/kagawa_roofs.csv)と [OpenStreetMap](results/overture/kagawa_roofs.csv) の表を使う。
+- 面積の下限は、取り込みが `stg_building` の `big_from` の列に残し、`roofs` はその値で数える。下限を変えるときは、取り込みから動かし直す。
+- 向きを測れる建物が1棟も無い狭い範囲では、屋根があっても `aggregate` が失敗して `roofs` まで進まない。範囲を広げる。
 - `region` は、家の向きの集計とは別の名前にする。同じ名前にすると、前の結果を入れ替える。
 - 国土地理院の地図では、約500m四方のタイルの境目で切れた建物を数えない。広い建物ほど落ちやすいので、候補の一覧として使う前に、切れた輪郭をつなぐ処理が要る。落ちる割合の見積もりは [fabric.md](../idea/plan/check/fabric.md) に書いた。
 - 別の数え方をしたいときは、[roofs](roofs.Notebook/notebook-content.py) の集計を書き換える。1棟ごとの `lon`、`lat`、`area` が `stg_building` にある。最寄りの道は、欠けのある建物にしか付かない。
@@ -189,7 +194,7 @@ FX_WAIT=1200 uv run --with ms-fabric-cli python fabric/tools/fx.py run minami \
 | ノートブック | 1台に集める表 | 行の数を決めるもの |
 |---|---|---|
 | `aggregate` | 約500m四方ごとの棟数と、区画ごとの棟数 | 道を付けた区画の数×最大100行と、建物がある区画の数 |
-| `confirm`、`thresholds`、`north`、`countries` | 区画、国、緯度の帯ごとの結果 | 区画の数(`thresholds` は条件の数、`north` は軒数の種類を掛けた数)、国の数 |
+| `confirm`、`thresholds`、`north`、`countries`、`roofs` | 区画、国、緯度の帯ごとの結果 | 区画の数(`thresholds` は条件の数、`north` は軒数の種類を掛けた数)、国の数 |
 | `foreign` | 500m升目ごとの棟数と国勢調査 | 日本の升目の数 |
 | `bases`、`borders` | 施設ごと、国境の近くのまとまりごとの棟数 | 施設と国境の数 |
 
@@ -300,7 +305,7 @@ uv run --with numpy --with pandas python fabric/tools/check_article.py
 | 命令 | 作るもの |
 |---|---|
 | `fx.py get Files/export/名前.csv 手元/名前.csv` | Fabric が書き出した CSV の写し |
-| `summarize.py 手元のフォルダ` | 香川、全国、全世界の `*_cells.csv` から、開いた方角と道の方角ごとの棟数の表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる。海外の北半球のうち、北緯30〜45度だけの値も出す。国別・緯度別の表(`*_countries.csv`、`*_latitude.csv`、`*_north_countries.csv`)、国境の両側の表、条件を変えた棟数の表は、Fabric が書き出したものをそのまま写す |
+| `summarize.py 手元のフォルダ` | 香川、全国、全世界の `*_cells.csv` から、開いた方角と道の方角ごとの棟数の表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる。海外の北半球のうち、北緯30〜45度だけの値も出す。国別・緯度別の表(`*_countries.csv`、`*_latitude.csv`、`*_north_countries.csv`)、広い屋根の表(`kagawa_roofs.csv`)、国境の両側の表、条件を変えた棟数の表は、Fabric が書き出したものをそのまま写す |
 | `wide.py` | [results/](results/README.md) の区画別の棟数から、約100km四方のまとまりで出した国別・緯度別の95%区間と、日本の区画を家の多さで分けた表、面積と条件を変えて数え直した比の表を作る。`summarize.py` を動かし直したら、続けて動かす |
 | `outlines.py` | 公開中の Overture の地図から、ハンガリーの3か所の家の輪郭を取り出す。`duckdb` を使う。Overture の版を替えたら、`summarize.py` に続けて動かす |
 | `figures.py` | [results/](results/README.md) の集計表から [images/minami/](../images/minami) の図を作る。図に書く地図の版は、`world_group.csv` と `japan_group.csv` の `version` 列から取る。国土地理院の版は ETag なので、`figures.py` の `GSI_DATE` で最終更新日に直す。表に無い ETag なら、図を作らずに止まる |

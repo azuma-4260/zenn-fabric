@@ -23,7 +23,7 @@
 
 region = "kagawa_roofs"
 bbox = ""
-big_from = "1000"  # この面積(m2)以上の建物を数える。取り込みにも同じ値を渡しておく
+maps = "gsi,overture"  # 数える地図。取り込みのときに big_from を渡しておく
 
 # METADATA ********************
 
@@ -47,16 +47,23 @@ big_from = "1000"  # この面積(m2)以上の建物を数える。取り込み�
 
 from pyspark.sql import functions as F
 
-b = spark.table("stg_building").where(f"region = '{region}'")
-for source in sorted(r.source for r in b.select("source").distinct().collect()):
+for source in [m for m in ("gsi", "overture") if m in maps]:
+    b = spark.table("stg_building").where(f"region = '{region}' AND source = '{source}'")
+    if b.isEmpty():
+        print(source, "この範囲には建物が無いので省く")  # 海外の国土地理院。前の結果は stop_if_empty が消してある
+        continue
     run = run_of(source, "building")
     version_of(source, "building", "stg_building")
-    rows = b.where(F.col("source") == source).where(F.col("area") >= float(big_from)).groupBy("cell_y", "cell_x").agg(F.count("*").alias("buildings"), F.sum("area").alias("area"), F.max("area").alias("largest"))
+    # 面積の下限は、取り込みが表に残した値だけを使う。ここで別の値を選べると、取り込みで捨てた建物に気づかずに数えてしまう
+    big_from = b.select("big_from").first()[0]
+    if not big_from:
+        raise ValueError(f"{region} の {source} は、四角い建物を残さずに取り込んである。big_from を渡して取り込みから動かし直す")
+    rows = b.where(F.col("area") >= float(big_from)).groupBy("cell_y", "cell_x").agg(F.count("*").alias("buildings"), F.sum("area").alias("area"), F.max("area").alias("largest"), F.lit(float(big_from)).alias("big_from"))
     save(rows, "roof_stats", **run)
     d = spark.table("roof_stats").where(f"region = '{region}' AND source = '{source}'").orderBy(F.desc("area")).toPandas().drop(columns=["region", *run])
-    export(d.assign(big_from=float(big_from)), "roofs", run)
+    export(d, "roofs", run)
     print(source, len(d), "区画", int(d.buildings.sum()), "棟", d.head(10).to_string(), sep="\n")
-    log_run("roofs", run["version"], source=source, big_from=float(big_from), cells=len(d), buildings=int(d.buildings.sum()), area=round(d.area.sum()))
+    log_run("roofs", run["version"], source=source, big_from=big_from, cells=len(d), buildings=int(d.buildings.sum()), area=round(d.area.sum()))
 
 # METADATA ********************
 

@@ -52,7 +52,7 @@ roofs = {
     "name": "use_roofs", "type": "IfCondition", "dependsOn": [{"activity": "use_overture", "dependencyConditions": ["Succeeded"]}],
     "typeProperties": {
         "expression": {"value": "@not(empty(pipeline().parameters.big_from))", "type": "Expression"},
-        "ifTrueActivities": [notebook("roofs", "roofs", ["region", "bbox", "big_from"])],
+        "ifTrueActivities": [notebook("roofs", "roofs", ["region", "bbox", "maps"])],
     },
 }
 extra = {

@@ -371,9 +371,9 @@
                     },
                     "type": "string"
                   },
-                  "big_from": {
+                  "maps": {
                     "value": {
-                      "value": "@pipeline().parameters.big_from",
+                      "value": "@pipeline().parameters.maps",
                       "type": "Expression"
                     },
                     "type": "string"
