@@ -517,6 +517,44 @@
                 },
                 "sessionTag": "minami"
               }
+            },
+            {
+              "name": "confirm_world",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "north_world",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{confirm.Notebook}}",
+                "workspaceId": "{{workspace}}",
+                "parameters": {
+                  "region": {
+                    "value": "world",
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": "",
+                    "type": "string"
+                  },
+                  "source": {
+                    "value": "overture",
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
             }
           ]
         }
