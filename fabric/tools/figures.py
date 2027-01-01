@@ -176,7 +176,7 @@ def world():
     far = outside(d, ax)
     head(fig, "南に開く家が多いのは、日本だけではない。南緯35〜40度では北に開く",
          f"最寄りの道が東か西にある家だけで数えた南北比。南か北に開いた家が、道の方角を問わず400棟以上ある区画のうち、比を出せた{len(d):,}区画\n薄い色は、道が東か西の家に絞ると400棟に満たない区画(全体の{few.mean():.0%})。1区画ごとの値は不確かなので、広い範囲の傾向を見る\n"
-         f"点の無い所は、この条件に合わず、図の対象外。家が無いとも、偏りが無いとも限らない。{'、'.join(far.country_ja.unique())}の{len(far)}区画は、図の範囲の外にある", f"{OSM}\n海岸線: Made with Natural Earth", 0.975)
+         f"点の無い所は、値を示していない所で、家や偏りが無いとは限らない。{'、'.join(far.country_ja.unique())}の{len(far)}区画は、値はあるが図の範囲の外にある", f"{OSM}\n海岸線: Made with Natural Earth", 0.975)
     ax.text(110, -52, f"南緯35〜40度で数えた家の{s35[['AUS', 'NZL']].sum() / s35.sum():.0%}は、\nオーストラリアとニュージーランドにある", fontsize=8.5, color=SUB, ha="right", va="bottom", linespacing=1.4, bbox=dict(color="white", pad=1))
     return fig
 

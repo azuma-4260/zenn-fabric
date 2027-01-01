@@ -27,19 +27,20 @@
 
 版を替えたら、取り込む前に次を確かめる。
 
-1. `%run minami_lib` の後で次を動かし、3つとも0件になることを見る。数えるのは、ノートブックが選ぶもののうち、全体か形の出典に OpenStreetMap ではないものがある地物。
+1. `%run minami_lib` の後で次を動かし、3つとも0件になることを見る。数えるのは、ノートブックが選ぶもののうち、全体と形の出典がどれも OpenStreetMap だとは確かめられない地物。別のデータの名前があるもののほか、名前が空のものや、全体の出典が無いものも入る。
 
    ```python
    release = "新しい版の番号"
-   other = "exists(sources, s -> (s.property = '' OR s.property LIKE '/geometry%') AND s.dataset <> 'OpenStreetMap')"
-   for theme, kind, where in (("buildings", "building", "true"), ("transportation", "segment", "subtype = 'road'"), ("base", "land_use", "subtype = 'military'")):
+   sure = """coalesce(exists(sources, s -> s.property = '')
+       AND forall(sources, s -> NOT (s.property = '' OR s.property LIKE '/geometry%') OR s.dataset <=> 'OpenStreetMap'), false)"""
+   for theme, kind, where in (("buildings", "building", "true"), ("transportation", "segment", f"subtype = 'road' AND class IN {tuple(OVERTURE_ROADS)}"), ("base", "land_use", "subtype = 'military'")):
        d = spark.read.parquet(*overture_files(release, theme, kind)).where(where).where("sources[0].dataset = 'OpenStreetMap'")
-       print(kind, d.where(other).count())
+       print(kind, d.where(f"NOT {sure}").count())
    ```
 
-2. 0件でなければ、`ingest_overture`、`join_roads`、`bases`、`local_run.py`、`outlines.py` の絞り込みに、上の `other` に当てはまらないという条件を足して、その地物を外す。外さずに使うなら、その出典の規約を確かめ、1節と2節の表、図の出典に足す。
+2. 0件でなければ、`ingest_overture`、`join_roads`、`bases`、`local_run.py`、`outlines.py` の絞り込みに、上の `sure` と同じ条件を足して、その地物を外す。外さずに使うなら、その出典の規約を確かめ、1節と2節の表、図の出典に足す。
 
-`borders` は `sources` のすべてが OpenStreetMap の線だけを使うので、この確認は要らない。この式は、香川の範囲の実データ(3つとも0件)と、`/geometry` や全体の出典だけを別のデータにした作り物の行(見つかる)で、手元の Spark 3.5 を使って確かめた。Fabric では動かしておらず、全世界の建物の `/geometry` も調べていない。
+`borders` は `sources` のすべてが OpenStreetMap の線だけを使うので、この確認は要らない。この式は、香川の範囲の実データ(3つとも0件)と、出典を別のデータにしたり、名前を空にしたり、全体の出典を消したりした作り物の行(見つかる)で、手元の Spark 3.5 を使って確かめた。Fabric では動かしておらず、全世界の建物の `/geometry` も調べていない。
 
 ## 2. 記事と図に書く出典
 記事の末尾に全部を書き、地図の図には、その図で使ったものを図の中か説明に書く。
