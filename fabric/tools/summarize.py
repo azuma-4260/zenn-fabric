@@ -76,6 +76,13 @@ def counts(c):
     return c[["cell_y", "cell_x"]].assign(pilot=in_pilot(c)).join(c[C])
 
 
+# 取り忘れや版の違いがあれば、公開表を1つも書き換えないうちに止める
+THRESHOLDS = {k: pd.read_csv(src / f"{'_'.join(k)}_thresholds.csv") for k in (("japan", "gsi"), ("world", "overture"))}
+for k, t in THRESHOLDS.items():
+    v = set(t.version) | set(pd.read_csv(src / f"{'_'.join(k)}_group.csv").version)
+    if len(v) > 1:
+        sys.exit(f"{'_'.join(k)}_thresholds.csv: 条件を変えた数え直しと集計で地図の版が違う {v}。thresholds も動かし直す")
+
 # 読者が最初に試す香川県の正解。400棟に満たない区画も残す
 for source in ("gsi", "overture"):
     write(counts(pd.read_csv(src / f"kagawa_{source}_cells.csv")), source, "kagawa_counts.csv")
@@ -99,13 +106,7 @@ for region, source in (("japan", "gsi"), ("world", "overture")):
         if f.exists():
             # 国の符号の NA(ナミビア)を空欄と読み違えない
             write(pd.read_csv(f, keep_default_na=False, na_values=[""]), "overture" if t.startswith("bases") else source, f"{region}_{t}.csv")
-    f = src / f"{region}_{source}_thresholds.csv"
-    if f.exists():
-        t = pd.read_csv(f)
-        v = set(t.version) | set(pd.read_csv(src / f"{region}_{source}_group.csv").version)
-        if len(v) > 1:
-            sys.exit(f"{f.name}: 条件を変えた数え直しと集計で地図の版が違う {v}。thresholds も動かし直す")
-        write(t.drop(columns="version"), source, "japan_thresholds_counts.csv")
+    write(THRESHOLDS[region, source].drop(columns="version"), source, "japan_thresholds_counts.csv")
     f = src / f"{region}_{source}_north.csv"
     if f.exists():
         n = pd.read_csv(f)
