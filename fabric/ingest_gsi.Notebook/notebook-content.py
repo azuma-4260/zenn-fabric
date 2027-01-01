@@ -24,6 +24,7 @@
 
 region = "kagawa"
 bbox = "133.45,34.00,134.45,34.60"  # 西,南,東,北
+big_from = ""  # この面積(m2)以上の建物は、欠けが無くても1棟1行で残す。空なら、欠けのある建物だけを残す
 
 # METADATA ********************
 
@@ -127,7 +128,7 @@ print("タイル", len(e), "かたまり", len(need), "新しく取った量", r
 
 # CELL ********************
 
-cells = box_cells(bbox)
+cells, keep = box_cells(bbox), float(big_from or "inf")
 index = spark.createDataFrame(e.assign(at=e["off"] - e["a"])[["chunk", "at", "size", "x", "y"]]) \
     .groupBy("chunk").agg(F.collect_list(F.struct("at", "size", "x", "y")).alias("tiles"))
 files = spark.createDataFrame([(int(c), f"{folder}/{c:05d}.bin") for c in need.index], "chunk long, path string")
@@ -137,7 +138,7 @@ SCHEMA = MEASURED + ", geometry binary"
 def work(it):
     for d in it:
         for c in d.itertuples():
-            m, r = measure_gsi([(c.content[t["at"]:t["at"] + t["size"]], t["x"], t["y"]) for t in c.tiles], cells)
+            m, r = measure_gsi([(c.content[t["at"]:t["at"] + t["size"]], t["x"], t["y"]) for t in c.tiles], cells, keep)
             yield pd.concat([m, r], ignore_index=True).reindex(columns=[s.split()[0] for s in SCHEMA.split(", ")])
 
 

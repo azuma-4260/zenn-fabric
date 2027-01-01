@@ -39,6 +39,13 @@
                       "type": "Expression"
                     },
                     "type": "string"
+                  },
+                  "big_from": {
+                    "value": {
+                      "value": "@pipeline().parameters.big_from",
+                      "type": "Expression"
+                    },
+                    "type": "string"
                   }
                 },
                 "sessionTag": "minami"
@@ -195,6 +202,13 @@
                     },
                     "type": "string"
                   },
+                  "big_from": {
+                    "value": {
+                      "value": "@pipeline().parameters.big_from",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
                   "release": {
                     "value": {
                       "value": "@pipeline().parameters.release",
@@ -312,11 +326,71 @@
         }
       },
       {
-        "name": "use_extra",
+        "name": "use_roofs",
         "type": "IfCondition",
         "dependsOn": [
           {
             "activity": "use_overture",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "expression": {
+            "value": "@not(empty(pipeline().parameters.big_from))",
+            "type": "Expression"
+          },
+          "ifTrueActivities": [
+            {
+              "name": "roofs",
+              "type": "TridentNotebook",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{roofs.Notebook}}",
+                "workspaceId": "{{workspace}}",
+                "parameters": {
+                  "region": {
+                    "value": {
+                      "value": "@pipeline().parameters.region",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": {
+                      "value": "@pipeline().parameters.bbox",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "big_from": {
+                    "value": {
+                      "value": "@pipeline().parameters.big_from",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "use_extra",
+        "type": "IfCondition",
+        "dependsOn": [
+          {
+            "activity": "use_roofs",
             "dependencyConditions": [
               "Succeeded"
             ]
@@ -555,6 +629,82 @@
                 },
                 "sessionTag": "minami"
               }
+            },
+            {
+              "name": "countries_japan",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "confirm_world",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{countries.Notebook}}",
+                "workspaceId": "{{workspace}}",
+                "parameters": {
+                  "region": {
+                    "value": "japan",
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": "",
+                    "type": "string"
+                  },
+                  "source": {
+                    "value": "gsi",
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
+            },
+            {
+              "name": "countries_world",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "countries_japan",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.06:00:00",
+                "retry": 0,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "{{countries.Notebook}}",
+                "workspaceId": "{{workspace}}",
+                "parameters": {
+                  "region": {
+                    "value": "world",
+                    "type": "string"
+                  },
+                  "bbox": {
+                    "value": "",
+                    "type": "string"
+                  },
+                  "source": {
+                    "value": "overture",
+                    "type": "string"
+                  }
+                },
+                "sessionTag": "minami"
+              }
             }
           ]
         }
@@ -584,6 +734,10 @@
       "min_ns": {
         "type": "string",
         "defaultValue": "0"
+      },
+      "big_from": {
+        "type": "string",
+        "defaultValue": ""
       }
     }
   }
