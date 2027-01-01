@@ -23,7 +23,7 @@ flowchart LR
 | もの | 役目 |
 |---|---|
 | `minami_lib` | 計算の本体。ほかのノートブックが `%run` で読み込む。Fabric に標準で入っているライブラリだけを使う |
-| `ingest_gsi` | 国土地理院のタイルを、必要な範囲だけ約32MBのかたまりでレイクハウスに置き、測る。取得済みのかたまりは取り直さない |
+| `ingest_gsi` | 国土地理院のタイルを、必要な範囲だけ約32MBのかたまりでレイクハウスに置き、測る。取得済みのかたまりは取り直さない。取っている途中で地図が別の版に替わったら、失敗して止まる |
 | `ingest_overture` | Overture の建物をショートカット越しに読んで測る |
 | `join_roads` | 建物に最寄りの道の方角を付ける |
 | `aggregate` | 棟数、比、95%区間を出し、CSV も書く |
@@ -44,8 +44,8 @@ flowchart LR
 | `region` | `kagawa` | 結果に付ける名前。同じ名前と地図で動かすと、版が違っても、その分の結果を入れ替える。前の版の結果を残して比べたいときは、別の名前を付ける |
 | `bbox` | `133.45,34.00,134.45,34.60` | 西,南,東,北。0.05度の倍数にする。空なら全部。順番が違えば失敗する |
 | `release` | `2026-12-16.0` | Overture の版 |
-| `maps` | `gsi,overture` | 使う地図。空にすると、地図の取り込みから集計までを省く。国土地理院の地図(`gsi`)は日本にしか無いので、海外の範囲では `overture` だけにする。`gsi` を付けたままでも失敗はせず、その分を省いて `overture` へ進む。このとき、同じ `region` に残っていた `gsi` の建物、道路、集計の結果は消える。追加検証の結果は、範囲や版を変えて動かし直したときと同じで、`extra=yes` でもう一度動かすまで前のものが残る |
-| `extra` | `no` | `yes` なら、全国と全世界が済んだ後の追加検証(`confirm`、`bases`、`foreign`、`north`)も続けて動かす |
+| `maps` | `gsi,overture` | 使う地図。空にすると、地図の取り込みから集計までを省く。国土地理院の地図(`gsi`)は日本にしか無いので、海外の範囲では `overture` だけにする。`gsi` を付けたままでも失敗はせず、その分を省いて `overture` へ進む。このとき、同じ `region` に残っていた `gsi` の建物、道路、集計の結果は消える。追加検証の結果は、範囲や版を変えて動かし直したときと同じで、`extra=yes` でもう一度動かすまで前のものが残る。前のものが混ざったままだと、`summarize.py` が公開する表を書き換えずに止まる |
+| `extra` | `no` | `yes` なら、全国と全世界が済んだ後の追加検証(全国と全世界の `confirm` と `north`、全国の `bases` と `foreign`)も続けて動かす |
 | `min_ns` | `0` | 南か北に開いた建物がこの数より少ない区画では、最寄りの道を探さない。道を使わない全体の比には、その区画も含める。どの区画もこの数に届かないと集計が失敗するので、狭い範囲では `0` にする |
 
 ## 自分のワークスペースで動かす
@@ -67,7 +67,7 @@ flowchart LR
 
 ### 香川で試す
 
-以下の例の `2026-12-16.0` は、本集計で使った Overture の版。公開期間は最長60日。この版の公開が終わっていたら、`release` を公開中の版に替える。全世界と追加検証には同じ版を渡す。[Overture のリリース一覧](https://docs.overturemaps.org/release-calendar/)
+以下の例の `2026-12-16.0` は、本集計で使った Overture の版。公開期間は最長60日。この版の公開が終わっていたら、`release` を公開中の版に替える。香川、全世界、追加検証、国境の比較(`borders`)のすべてに同じ版を渡す。[Overture のリリース一覧](https://docs.overturemaps.org/release-calendar/)
 
 ```sh
 FX_WAIT=900 uv run --with ms-fabric-cli python fabric/tools/fx.py run minami \
@@ -136,7 +136,7 @@ uv run --with ms-fabric-cli --with pandas python fabric/tools/check_map.py
 
 ### 国境の両側を比べる
 
-全世界の集計が `Completed` になった後に動かす。`borders` は全世界の表を読み、実行の記録(`run_log`)に1行を足す。ほかの表は書き換えない。試用版の F4 では約2分かかった。
+全世界の集計が `Completed` になった後に動かす。`borders` は全世界の表を読み、実行の記録(`run_log`)に1行を足す。ほかの表は書き換えない。試用版の F4 では約2分かかった。パイプラインの直後は、`lookup` と同じように HTTP 430 で失敗することがある。その場合も、集計用の Spark セッションが終わってから動かし直す。
 
 ```sh
 uv run --with ms-fabric-cli python fabric/tools/fx.py deploy borders
@@ -155,12 +155,7 @@ FX_WAIT=600 uv run --with ms-fabric-cli python fabric/tools/fx.py run thresholds
 FX_WAIT=600 uv run --with ms-fabric-cli python fabric/tools/fx.py run thresholds region=world source=overture
 ```
 
-結果は `Files/export/` の `japan_gsi_thresholds.csv` と `world_overture_thresholds.csv` に出る。中身は、条件と区画ごとの棟数。世界の集計(`region=world`)から動かしても、数えるのは日本の区画だけ。`summarize.py` はこの2つを必ず読むので、ほかの CSV と同じフォルダに取る。無いときや、地図の版が集計と違うときは、公開表を書き換える前に止まる。
-
-```sh
-uv run --with ms-fabric-cli python fabric/tools/fx.py get Files/export/japan_gsi_thresholds.csv 手元/japan_gsi_thresholds.csv
-uv run --with ms-fabric-cli python fabric/tools/fx.py get Files/export/world_overture_thresholds.csv 手元/world_overture_thresholds.csv
-```
+結果は `Files/export/` の `japan_gsi_thresholds.csv` と `world_overture_thresholds.csv` に出る。中身は、条件と区画ごとの棟数。世界の集計(`region=world`)から動かしても、数えるのは日本の区画だけ。公開する表を作る `summarize.py` は、この2つも必ず読む。取り方は「[記事の材料](#記事の材料)」に書いた。
 
 ### 実行の続きを待つ
 
@@ -228,14 +223,44 @@ uv run --with numpy --with pandas --with pyarrow --with scipy --with pmtiles \
 
 Fabric の `aggregate` ノートブックは、建物が開いた方角と最寄りの道の方角ごとに棟数を数え、区画別・全体の集計をレイクハウスの `cell_stats` と `group_stats` に保存する。`north` ノートブックは、区画ごとに見る軒数を変えて正答率を計算し、`north` 表に保存する。どちらも結果を `Files/export/` に CSV で書き出す。
 
+`Files/export/` の CSV には、どの実行の結果かの印として、`region`、地図(`source`)、地図の版(`version`)、`min_ns`、`join_roads` が建物の表を作った時刻(`built`、世界標準時)の列が付く。基地の2つの表には、施設の輪郭に使った Overture の版(`release`)も付く。
+
+`summarize.py` は、公開に要る CSV が1つでも欠けているか、この印がそろっていなければ、公開する表を1つも書き換えずに止まり、どの CSV が原因かを表示する。そろえる条件は次のとおり。
+
+- 同じ `region` と地図の CSV は、`built` が同じ。取り込みから動かし直したら、`extra=yes` の追加検証、`borders`、`thresholds` も動かし直す。
+- 同じ地図の CSV は、香川も全国・全世界も `version` が同じ。基地の `release` も、全世界の Overture の版と同じ。
+- `min_ns` は上の手順のとおり、全世界が `400`、ほかが `0`。
+
+この印を付ける前のノートブックで作った建物の表には、`min_ns` と `built` が入っていない。公開する表を作り直すときは、香川、全国、全世界のパイプラインと、`extra=yes`、`borders`、`thresholds` を動かし直す。
+
+次の命令で、公開に要る CSV を全部取り、公開する表を作り直して、記事の数字と照合する。途中で失敗したら、そこで止まる。前に取った `export/` が残っていると始まらないので、先に名前を変えるか消す。
+
+```sh
+(
+set -e
+mkdir export
+for f in {kagawa_gsi,kagawa_overture}_{cells,group} \
+  japan_gsi_{cells,group,north,confirm,capitals,bases,bases_each,foreign,thresholds} \
+  world_overture_{cells,group,north,confirm,borders,borders_summary,borders_counts,borders_run,thresholds}; do
+  uv run --with ms-fabric-cli python fabric/tools/fx.py get "Files/export/$f.csv" "export/$f.csv"
+done
+uv run --with numpy --with pandas --with pyarrow --with scipy python fabric/tools/summarize.py export
+uv run --with numpy --with pandas --with pyarrow --with scipy python fabric/tools/wide.py
+uv run --with numpy --with pandas --with pyarrow --with scipy --with duckdb python fabric/tools/outlines.py
+uv run --with numpy --with pandas python fabric/tools/check_article.py
+)
+```
+
+地図の版を替えると集計の値も変わるので、最後の `check_article.py` は、記事と結果の数字を直すまで失敗する。
+
 手元のPCでは、書き出した CSV から次の表と図を作る。
 
 | 命令 | 作るもの |
 |---|---|
 | `fx.py get Files/export/名前.csv 手元/名前.csv` | Fabric が書き出した CSV の写し |
-| `summarize.py 手元のフォルダ` | 香川、全国、全世界の `*_cells.csv` から、国別・緯度別の集計表と、開いた方角と道の方角ごとの棟数の表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる。海外の北半球のうち、北緯30〜45度だけの値も出す。世界の300軒の正答率は、国別にもまとめる。国境の両側の表は、そのまま写す。条件を変えた棟数の表は、地図の版が集計と同じことを確かめてから写す |
+| `summarize.py 手元のフォルダ` | 香川、全国、全世界の `*_cells.csv` から、国別・緯度別の集計表と、開いた方角と道の方角ごとの棟数の表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる。海外の北半球のうち、北緯30〜45度だけの値も出す。世界の300軒の正答率は、国別にもまとめる。国境の両側の表は、そのまま写す。条件を変えた棟数の表も写す |
 | `wide.py` | [results/](results/README.md) の区画別の棟数から、約100km四方のまとまりで出した国別・緯度別の95%区間と、日本の区画を家の多さで分けた表、面積と条件を変えて数え直した比の表を作る。`summarize.py` を動かし直したら、続けて動かす |
-| `outlines.py` | 公開中の Overture の地図から、ハンガリーの3か所の家の輪郭を取り出す。`duckdb` を使う |
+| `outlines.py` | 公開中の Overture の地図から、ハンガリーの3か所の家の輪郭を取り出す。`duckdb` を使う。Overture の版を替えたら、`summarize.py` に続けて動かす |
 | `figures.py` | [results/](results/README.md) の集計表から [images/minami/](../images/minami) の図を作る。図に書く地図の版は、`world_group.csv` と `japan_group.csv` の `version` 列から取る。国土地理院の版は ETag なので、`figures.py` の `GSI_DATE` で最終更新日に直す。表に無い ETag なら、図を作らずに止まる |
 | `check_article.py` | [記事の下書き](../article/draft.md)、[README.md](../README.md)、[結果](../idea/plan/result.md) の数字が、集計表と合っているかの確認。照合していない数字が残っていても失敗する。集計表に無い数字は、理由を付けて `KNOWN` に入れる。公開表の `inf` と、記事が参照する画像も確かめる |
 

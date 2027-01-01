@@ -1,9 +1,11 @@
 """Fabric が書き出した Files/export/*.csv から、記事に使う軽い集計表を fabric/results に作る。
+CSV が1つでも欠けているか、別の実行の結果が混ざっていれば、何も書き換えずに止まる。
 uv run --with numpy --with pandas --with pyarrow --with scipy python fabric/tools/summarize.py 書き出した CSV のフォルダ
 """
 import ast
 import runpy
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -11,10 +13,17 @@ import pandas as pd
 
 ROOT = Path(__file__).parents[1]
 lib = runpy.run_path(str(ROOT / "minami_lib.Notebook/notebook-content.py"))
-src = Path(sys.argv[1])
 C = lib["COUNTS"]
 KEEP = ["cell_y", "cell_x", "lat", "lon", "country", "country_ja", "lat_band", "n_all", "n_house", "notched", "ns_all", "ns_all_lo", "ns_all_hi", "ns_all_n",
         "ew_all", "ns_side", "ns_side_lo", "ns_side_hi", "ns_side_n", "sun", "sun_lo", "sun_hi", "street", "street_lo", "street_hi"]
+STAMP = ["region", "source", "version", "min_ns", "built"]  # minami_lib の export が CSV に付ける、どの実行の結果かの印
+# 公開に要る CSV。region、地図、手順どおりの min_ns、表の名前
+RUNS = [
+    ("kagawa", "gsi", "0", ["cells", "group"]),
+    ("kagawa", "overture", "0", ["cells", "group"]),
+    ("japan", "gsi", "0", ["cells", "group", "north", "confirm", "capitals", "bases", "bases_each", "foreign", "thresholds"]),
+    ("world", "overture", "400", ["cells", "group", "north", "confirm", "borders", "borders_summary", "borders_counts", "borders_run", "thresholds"]),
+]
 nb = (ROOT / "confirm.Notebook/notebook-content.py").read_text()
 at = nb.index("PILOT = [")
 PILOT = ast.literal_eval(nb[at + 8:nb.index("\n]", at) + 2])
@@ -65,61 +74,99 @@ def short(v):
     return str(float(v)) if float(s) == 1 != v else s
 
 
-def write(d, *path):
-    p = ROOT.joinpath("results", *path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    d.replace([np.inf, -np.inf], np.nan).to_csv(p, index=False, float_format=short if len(d) > 1000 else "%.7g")
-    print(p.relative_to(ROOT), len(d), f"{p.stat().st_size / 1e6:.2f}MB")
+def load(src):
+    """公開に要る CSV を全部読み、同じ実行の結果がそろっていることを確かめて、{(region, 地図, 表): 印を外した表} を返す。
+    1つの地図では、どの region も同じ版でなければならない。基地の輪郭に使った Overture の版(release)も同じ"""
+    tables, bad, versions = {}, [], {"gsi": {}, "overture": {}}
+    for region, source, min_ns, names in RUNS:
+        built = {}
+        for name in names:
+            f = src / f"{region}_{source}_{name}.csv"
+            if not f.exists():
+                bad.append(f"{f.name}: 無い")
+                continue
+            need = STAMP + ["release"] * name.startswith("bases")
+            # 国の符号の NA(ナミビア)を空欄と読み違えない
+            d = pd.read_csv(f, dtype=dict.fromkeys(need, str), keep_default_na=False, na_values=[""], low_memory=False)
+            if d.empty or not set(need) <= set(d) or d[need].isna().any(axis=None):
+                bad.append(f"{f.name}: どの実行の結果かの印が無い。join_roads から動かし直す")
+                continue
+            if len(d[need].drop_duplicates()) > 1:
+                bad.append(f"{f.name}: 1つの表に別の実行の結果が混ざっている")
+                continue
+            run = d[need].iloc[0]
+            if (run.region, run.source) != (region, source):
+                bad.append(f"{f.name}: 中身は {run.region} の {run.source}")
+            if run.min_ns != min_ns:
+                bad.append(f"{f.name}: min_ns が {run.min_ns}。手順では {min_ns}")
+            built.setdefault(run.built, []).append(f.name)
+            versions[source].setdefault(run.version, []).append(f.name)
+            if "release" in need:
+                versions["overture"].setdefault(run.release, []).append(f.name)
+            tables[region, source, name] = d.drop(columns=need).assign(**{"version": run.version} if name == "group" else {})
+        if len(built) > 1:
+            bad.append(f"{region} の {source}: join_roads を動かした時刻が違う結果が混ざっている {built}")
+    bad += [f"{source}: 地図の版が違う結果が混ざっている {v}" for source, v in versions.items() if len(v) > 1]
+    if bad:
+        sys.exit("公開する表は書き換えていない。足りない CSV を取り、古い工程を動かし直す\n" + "\n".join(bad))
+    return tables
 
 
 def counts(c):
     return c[["cell_y", "cell_x"]].assign(pilot=in_pilot(c)).join(c[C])
 
 
-# 取り忘れや版の違いがあれば、公開表を1つも書き換えないうちに止める
-THRESHOLDS = {k: pd.read_csv(src / f"{'_'.join(k)}_thresholds.csv") for k in (("japan", "gsi"), ("world", "overture"))}
-for k, t in THRESHOLDS.items():
-    v = set(t.version) | set(pd.read_csv(src / f"{'_'.join(k)}_group.csv").version)
-    if len(v) > 1:
-        sys.exit(f"{'_'.join(k)}_thresholds.csv: 条件を変えた数え直しと集計で地図の版が違う {v}。thresholds も動かし直す")
-
-# 読者が最初に試す香川県の正解。400棟に満たない区画も残す
-for source in ("gsi", "overture"):
-    write(counts(pd.read_csv(src / f"kagawa_{source}_cells.csv")), source, "kagawa_counts.csv")
-    write(pd.read_csv(src / f"kagawa_{source}_group.csv"), source, "kagawa_group.csv")
-
-for region, source in (("japan", "gsi"), ("world", "overture")):
-    c = pd.read_csv(src / f"{region}_{source}_cells.csv", low_memory=False)
-    c = c[c.enough].copy()
-    c["lat"], c["lon"] = c.lat.round(3), c.lon.round(3)
-    k = c[KEEP].copy()
-    k[["lat", "lon"]] = k[["lat", "lon"]].astype(str)
-    write(k, source, f"{region}_cells.csv")
-    write(counts(c), source, f"{region}_counts.csv")
-    write(pd.read_csv(src / f"{region}_{source}_group.csv"), source, f"{region}_group.csv")
-    c["place"] = np.where(c.country == "JPN", "日本", "ほか")
-    write(table(c, ["lat_band", "place"]), source, f"{region}_latitude.csv")
-    if region == "world":
-        write(table(c, ["country", "country_ja"]).sort_values("cells", ascending=False), source, "world_countries.csv")
-    for t in ("confirm", "capitals", "bases", "bases_each", "foreign", "borders", "borders_summary", "borders_counts", "borders_run"):
-        f = src / f"{region}_{source}_{t}.csv"
-        if f.exists():
-            # 国の符号の NA(ナミビア)を空欄と読み違えない
-            write(pd.read_csv(f, keep_default_na=False, na_values=[""]), "overture" if t.startswith("bases") else source, f"{region}_{t}.csv")
-    write(THRESHOLDS[region, source].drop(columns="version"), source, "japan_thresholds_counts.csv")
-    f = src / f"{region}_{source}_north.csv"
-    if f.exists():
-        n = pd.read_csv(f)
-        v = set(n.version) | set(pd.read_csv(src / f"{region}_{source}_group.csv").version)
-        if len(v) > 1:
-            sys.exit(f"{f.name}: 北当てと集計で地図の版が違う {v}。追加検証(extra=yes)も動かし直す")
+def publish(tables):
+    """公開する表を {(フォルダ, ファイル名): 表} で返す"""
+    out = {}
+    # 読者が最初に試す香川県の正解。400棟に満たない区画も残す
+    for source in ("gsi", "overture"):
+        out[source, "kagawa_counts.csv"] = counts(tables["kagawa", source, "cells"])
+        out[source, "kagawa_group.csv"] = tables["kagawa", source, "group"]
+    for region, source, _, names in RUNS[2:]:
+        c = tables[region, source, "cells"]
+        c = c[c.enough].copy()
+        c["lat"], c["lon"] = c.lat.round(3), c.lon.round(3)
+        k = c[KEEP].copy()
+        k[["lat", "lon"]] = k[["lat", "lon"]].astype(str)
+        out[source, f"{region}_cells.csv"] = k
+        out[source, f"{region}_counts.csv"] = counts(c)
+        c["place"] = np.where(c.country == "JPN", "日本", "ほか")
+        out[source, f"{region}_latitude.csv"] = table(c, ["lat_band", "place"])
+        if region == "world":
+            out[source, "world_countries.csv"] = table(c, ["country", "country_ja"]).sort_values("cells", ascending=False)
+        for t in names:
+            if t not in ("cells", "north", "thresholds"):
+                out["overture" if t.startswith("bases") else source, f"{region}_{t}.csv"] = tables[region, source, t]
+        out[source, "japan_thresholds_counts.csv"] = tables[region, source, "thresholds"]
+        n = tables[region, source, "north"]
         if region == "world":
             by = n[n.n == 300].groupby(["country", "country_ja"])
             by = by.agg(cells=("south", "size"), south_median=("south", "median"), sunny_median=("sunny", "median")).reset_index()
-            write(by.sort_values("cells", ascending=False, kind="stable"), source, "world_north_countries.csv")
+            out[source, "world_north_countries.csv"] = by.sort_values("cells", ascending=False, kind="stable")
         n["place"] = np.where(n.country == "JPN", "日本", np.where(n.cell_y >= 0, "海外の北半球", "海外の南半球"))
         # 日本とほぼ同じ緯度の海外。「海外の北半球」の一部なので、行を写して足す
         n = pd.concat([n, n[(n.country != "JPN") & n.lat_band.isin(["N30", "N35", "N40"])].assign(place="海外の北緯30〜45度")])
         q = lambda p: lambda s: s.quantile(p)
-        write(n.groupby(["place", "n"]).agg(cells=("south", "size"), short=("south", lambda s: s.isna().sum()), south_median=("south", "median"), south_q25=("south", q(.25)), south_q75=("south", q(.75)),
-                                            south_over90=("south", lambda s: (s >= .9).sum()), sunny_median=("sunny", "median"), sunny_over90=("sunny", lambda s: (s >= .9).sum())).reset_index(), source, f"{region}_north.csv")
+        out[source, f"{region}_north.csv"] = n.groupby(["place", "n"]).agg(
+            cells=("south", "size"), short=("south", lambda s: s.isna().sum()), south_median=("south", "median"), south_q25=("south", q(.25)), south_q75=("south", q(.75)),
+            south_over90=("south", lambda s: (s >= .9).sum()), sunny_median=("sunny", "median"), sunny_over90=("sunny", lambda s: (s >= .9).sum())).reset_index()
+    return out
+
+
+def main(src, results=ROOT / "results"):
+    tables = publish(load(src))
+    results.mkdir(parents=True, exist_ok=True)
+    # 全部を仮の場所に書き終えてから移す。途中で失敗しても、新旧の表が混ざらない
+    with tempfile.TemporaryDirectory(dir=results) as t:
+        for (folder, name), d in tables.items():
+            (Path(t) / folder).mkdir(exist_ok=True)
+            (results / folder).mkdir(exist_ok=True)
+            d.replace([np.inf, -np.inf], np.nan).to_csv(Path(t) / folder / name, index=False, float_format=short if len(d) > 1000 else "%.7g")
+        for (folder, name), d in tables.items():
+            p = (Path(t) / folder / name).replace(results / folder / name)
+            print(folder, name, len(d), f"{p.stat().st_size / 1e6:.2f}MB")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))
