@@ -278,6 +278,30 @@ order = ns_n_.sort_values(kind="stable")
 twenty = ((order.cumsum() - order / 2) / order.sum() * 20).astype(int).reindex(ns_n_.index)
 weight = ns_n_[same.index].groupby(twenty[same.index]).sum() / ns_n_.groupby(twenty).sum()
 like_osm_n, like_osm_sun, like_osm_street = road_split(gsi_counts[WIDE["COUNTS"]].mul(twenty.map(weight).fillna(0), axis=0))
+# 面積と条件を変えて数え直した表
+th, th_osm = (pd.read_csv(R / k / "japan_thresholds.csv").set_index("limit") for k in ("gsi", "overture"))
+th_counts = {k: pd.read_csv(R / k / "japan_thresholds_counts.csv") for k in ("gsi", "overture")}
+LIMITS = (("40-300", "今の条件(40〜300㎡)"), ("40-80", "40〜80㎡"), ("80-150", "80〜150㎡"), ("150-300", "150〜300㎡"), ("300-1000", "300〜1,000㎡"), ("fill85", "長方形を埋める割合を85%以下に"), ("road12", "道までの距離を12m以内に"), ("diagonal", "方角の境目から15度以内だけ"))
+SIZES = LIMITS[1:5]
+big_gsi, big_osm = (t[t.limit == "300-1000"].set_index(["cell_y", "cell_x"])[WIDE["COUNTS"]] for t in th_counts.values())
+big_same, big_same_osm = (WIDE["wide"](t.loc[same.index].reset_index(), ["ns_all"]) for t in (big_gsi, big_osm))
+with_big = (gsi_counts[WIDE["COUNTS"]].sum() + big_gsi.sum())
+
+
+def below_small(large, small):
+    """300㎡を超える建物が400棟以上あるまとまりの数と、そのうち南北比が300㎡以下の建物より小さい数、1倍より小さい数"""
+    a, b = (t.groupby(WIDE["block"](t.reset_index()))[WIDE["COUNTS"]].sum() for t in (large, small.loc[large.index]))
+    use = a[[k for k in a if k[0] in "SN"]].sum(axis=1) >= 400
+    a, b = (WIDE["ratios"](t[use].to_numpy(float))["ns_all"] for t in (a, b))
+    return len(a), int((a < b).sum()), int((a < 1).sum())
+
+
+near_gsi, near_osm = below_small(big_gsi, gsi_counts), below_small(big_osm, osm_counts)
+assert near_gsi[0] == near_gsi[1] and near_osm[0] == near_osm[1], "どのまとまりでも、300㎡を超える建物のほうが南北比が小さい"
+assert th.ns_all_lo["300-1000"] < 1 < th.ns_all_hi["300-1000"] and th_osm.ns_all_hi["300-1000"] < 1 and big_same["ns_all_hi"] < 1 and big_same_osm["ns_all_hi"] < 1, "300㎡を超える建物の区間が1倍をまたぐのは、国土地理院の全区画だけ"
+assert all(t.ns_all_lo[[k for k, _ in LIMITS if k != "300-1000"]].min() > 1 for t in (th, th_osm)), "300㎡までは、どの条件でも区間ごと1倍より上"
+assert all(t.ns_all["80-150"] == t.ns_all[[k for k, _ in SIZES]].max() for t in (th, th_osm)), "一番強いのは80〜150㎡"
+assert all(th.ns_n_lo[k] < 1 < th.ns_n_hi[k] for k in ("road12", "diagonal")) and th.ns_n_hi["40-80"] < 1 and th_osm.ns_n_hi["40-80"] < 1
 # ハンガリー
 hu = osm_flat[osm_flat.country == "HUN"]
 hu_ns = (hu.S_E + hu.S_W) / (hu.N_E + hu.N_W)
@@ -298,6 +322,11 @@ s30_au, s40_anz = p(s30.side_n[s30.country == "AUS"].sum() / s30.side_n.sum()), 
 
 def density_table(t, unit, head):
     return table(head, *(f"| {r.n_min:,}〜{r.n_max:,}{unit} | {r.cells:,} | {' | '.join(ci_country(r._asdict(), k) for k in ('ns_n', 'sun', 'street'))} |" for r in t.itertuples()))
+
+
+def limits_table(t):
+    return table("| 数えた建物 | 南か北に開いた棟数 | 南北比 | 東西比 | 道が北の家の南北比 | 道が北の家と南の家で平均した南北比 | 道の力 |",
+                 *(f"| {name} | {man(r.n)} | {' | '.join(ci_country(r, k) for k in ('ns_all', 'ew_all', 'ns_n', 'sun', 'street'))} |" for k, name in LIMITS for r in [t.loc[k]]))
 
 
 def both_ways(*names):
@@ -372,6 +401,12 @@ result = [
     f"(北緯{spot_lat}度、東経{spot.lon.min():.1f}〜{spot.lon.max():.1f}度)で、{half_up(top6.min(), 1)}〜{half_up(top6.max(), 1)}倍。", f"含めた全{all_cells}で", f"、{cells}で{half_up(no_road(gsi_flat) * 100, 1)}%。",
     f"400棟に満たない区画は{int(every.cells['ns_all']) - len(jp):,}あり、南か北に開いた建物{man(gsi_few)}を落とした", f"{len(cap)}都道府県の県庁所在地を下見と",
     f"{int((cap.ns_all > 1).sum())}市すべてで南が多く、中央値は{cap_mid.ns_all}、道が東か西の家だけで{cap_mid.ns_side}(", f"最大は{cap.city[cap.ns_all.idxmax()]}、最小は{cap.city[cap.ns_all.idxmin()]}で",
+    f"国土地理院の{cells}\n" + limits_table(th), f"OpenStreetMap の日本の{osm_cells}\n" + limits_table(th_osm),
+    f"国土地理院では{ci_country(th.loc['300-1000'], 'ns_all')}で、95%区間が1倍をまたぐ。OpenStreetMap では{ci_country(th_osm.loc['300-1000'], 'ns_all')}で、区間の全体が1倍より小さい", f"両方の地図で400棟以上ある{len(same):,}区画にそろえると、国土地理院で{ci_country(big_same, 'ns_all')}、OpenStreetMap で{ci_country(big_same_osm, 'ns_all')}になる",
+    f"国土地理院で{near_gsi[0]}、OpenStreetMap で{near_osm[0]}ある。そのすべてで", f"1倍を下回るのは、国土地理院で{near_gsi[2]}、OpenStreetMap で{near_osm[2]}にとどまる", "周りの300〜1,000㎡の建物は、米軍基地で{}、自衛隊の施設で{}".format(*(x((bases.south["40-1000", *k] - bases.south["40-300", *k]) / (bases.north["40-1000", *k] - bases.north["40-300", *k])) for k in (OUT_US, OUT_SDF))),
+    f"300〜1,000㎡の建物も足すと、国土地理院の{x(g.ratio['ns_all'])}は{x(ns('ENWSX')(with_big))}になる", f"長方形を埋める割合と方角の境目の条件を変えても、南北比は国土地理院で{x(th.ns_all['fill85'])}と{x(th.ns_all['diagonal'])}、OpenStreetMap で{x(th_osm.ns_all['fill85'])}と{x(th_osm.ns_all['diagonal'])}",
+    "道の力は、3つの条件のどれを変えるかで、国土地理院で{}〜{}、OpenStreetMap で{}〜{}と動く".format(*(f(t.street[["fill85", "road12", "diagonal"]]) for t in (th, th_osm) for f in (lambda v: half_up(v.min(), 2), lambda v: x(v.max())))),
+    f"道が北にある家は、12m以内にすると{ci_country(th.loc['road12'], 'ns_n')}、方角の境目に近い建物だけにすると{ci_country(th.loc['diagonal'], 'ns_n')}", f"40〜80㎡の建物では、道が北にある家は国土地理院で{x(th.ns_n['40-80'])}、OpenStreetMap で{x(th_osm.ns_n['40-80'])}と、",
     # 2節
     f"米軍基地の周り)に重なる区画を除いた{unseen}の合計。", f"下見に重なる{int(overlap.cells['sun'])}区画では{x(overlap.ratio['sun'])}と{x(overlap.ratio['street'])}。", f"OpenStreetMap の日本({osm_cells})では", f"国土地理院の地図で測った{len(cap)}の県庁所在地",
     f"測り直した{len(cap)}市の中央値は、道が北で{cap_mid.ns_n}、道が北の家と南の家で平均した南北比{cap_mid.sun}、道の力{cap_mid.street}。", f"同じ{x(side)}を当てはめると", f"南北に{half_up(side, 2)}対1で開く", f"道が北の家を{x(N)}に合わせると", f"√(N×S) は{x(side)}より",
@@ -406,6 +441,10 @@ WANT = {
         f"国土地理院の地図で日本を測ると、南に開いた形の家が、北に開いた家の **{x(g.ratio['ns_all'])}**ありました", f"400棟以上ある{cells}を合計した値です。この{cells}の{share}で", f"含めた{all_cells}の合計では、{x(every.ratio['ns_all'])}です",
         f"400棟以上ある{cells}を合計すると、南北比は{x(g.ratio['ns_all'])}(95%区間 {half_up(g.lo['ns_all'], 2)}〜{half_up(g.hi['ns_all'], 2)})", f"東西比は{x(g.ratio['ew_all'])}",
         f"含めた{all_cells}の合計では、南北比は{ci(every, 'ns_all')}", f"{half_up(top6.min(), 1)}〜{half_up(top6.max(), 1)}倍でした",
+        table(f"| 建物の面積 | 国土地理院({cells}) | OpenStreetMap({osm_cells}) |", *(f"| {name} | {ci_country(th.loc[k], 'ns_all')} | {ci_country(th_osm.loc[k], 'ns_all')} |" for k, name in SIZES)),
+        f"{len(same):,}区画にそろえると、国土地理院は{ci_country(big_same, 'ns_all')}、OpenStreetMap は{ci_country(big_same_osm, 'ns_all')}で", f"国土地理院の{cells}全体では、95%区間が1倍をまたぎます", f"300〜1,000㎡の建物も足すと、国土地理院の{x(g.ratio['ns_all'])}は{x(ns('ENWSX')(with_big))}になります",
+        f"上限を93%から85%に下げると{x(th.ns_all['fill85'])}でした", f"15度以内にある、紛らわしい建物だけを数えると{x(th.ns_all['diagonal'])}です",
+        f"{cells}で、道までの距離の上限を25mから12mに縮めると、道が北の家と南の家で平均した南北比は{x(th.sun['40-300'])}から{x(th.sun['road12'])}に、道の力は{x(th.street['40-300'])}から{x(th.street['road12'])}に", f"道が北にある家の南北比は{ci_country(th.loc['road12'], 'ns_n')}に下がり、95%区間が1倍をまたぎます",
         f"先ほどの{cells}から", f"除いた**{unseen}**です", f"道が北で{x(N)}、東{x(E)}、西{x(W)}、南{x(S)}", f"道が南にある家では、{x(S)}に", f"国土地理院の地図でこの{unseen}を合計",
         f"**道が北の家と南の家で平均した南北比** = √(N × S) = {x(c.ratio['sun'])}", f"**道の力** = √(S ÷ N) = {x(c.ratio['street'])}", f"国土地理院と OpenStreetMap の両方で400棟以上ある{len(same):,}区画にそろえると、道が北にある家の南北比は、{same_place[0]}でした", f"この{len(same):,}区画には、先ほど除いた下見の{int(both.pilot.sum())}区画も入っています。それを除いた{len(unseen_both):,}区画でも{seen_n}と{seen_osm_n}で", f"国土地理院の値は {same_place[1]}あり", f"道が東か西にある家でも、南北比は{x(E)}と{x(W)}ある", f"図の4つの値と、{x(c.ratio['sun'])}、{x(c.ratio['street'])}は", f"{unseen}のうち{kagawa_left}区画",
         f"道が北の家と南の家で平均した南北比は{x(JP.sun)}、道の力は{x(JP.street_ns)}で", f"OpenStreetMap で400棟以上を測れたのは{osm_cells}だけ", f"道が北にある家の南北比は{under}か所で1倍を下回りました", f"小さいのは{under_ci}か所です",
@@ -443,7 +482,7 @@ WANT = {
     ],
     TOP: [
         f"OpenStreetMap の建物{half_up(OSM_READ / 1e8, 1)}億棟)を{RUNS['全世界'][0]}で処理",
-        f"400棟以上ある{cells}の合計で{x(g.ratio['ns_all'])}。その{share}で", f"含めた{all_cells}では{x(every.ratio['ns_all'])}", f"除いた{unseen}を合計すると、道が南にある家は{x(S)}、道が北にある家でも{x(N)}", f"両方の地図で測れた{len(same):,}区画にそろえると、道が北にある家は{same_place[0]}", f"道が東か西にある家も{x(E)}と{x(W)}で",
+        f"400棟以上ある{cells}の合計で{x(g.ratio['ns_all'])}。その{share}で", f"含めた{all_cells}では{x(every.ratio['ns_all'])}", f"300〜1,000㎡の建物では、国土地理院で{x(th.ns_all['300-1000'])}、OpenStreetMap で{x(th_osm.ns_all['300-1000'])}となり、南への偏りは見えない", f"除いた{unseen}を合計すると、道が南にある家は{x(S)}、道が北にある家でも{x(N)}", f"両方の地図で測れた{len(same):,}区画にそろえると、道が北にある家は{same_place[0]}", f"道が東か西にある家も{x(E)}と{x(W)}で",
         f"米軍基地の中{x(b['us', 'all', 'in'])}、自衛隊の施設の中{x(b['sdf', 'all', 'in'])}。周りは{half_up(b['us', 'all', 'out'], 1)}〜{half_up(b['sdf', 'all', 'out'], 1)}倍", f"{x(f.ratio)}。同じ市区町村のほかの地域は{x(f.mate_ratio)}",
         f"日本{x(lat.ns_side['N35', '日本'])}、ほかの国{x(lat.ns_side['N35', 'ほか'])}。南緯35〜40度では{x(lat.ns_side['S35', 'ほか'])}", f"ハンガリーは{x(HU.ns_side)}。", f"一番多い組では道が北にある家が{x(dens.ns_n[4])}になる(95%区間は{half_up(dens.ns_n_lo[4], 2)}〜{x(dens.ns_n_hi[4])})", f"南緯35〜40度で数えた家の{from_anz}はオーストラリアとニュージーランドの家で、北に開く", f"日本の東西比は{x(JP.ew_side)} |",
         f"無作為に300軒選ぶと、日本では{hit['日本', 300]}、海外の北半球では{hit['海外の北半球', 300]}、{in_mid}当たる", f"日本で9割以上当たる区画は{over_share['日本']}", f"日本の家は道の側に({p(w.to_road['JPN'])}対{p(w.from_road['JPN'])})、イギリスの家は道の反対側に({p(w.from_road['GBR'])}対{p(w.to_road['GBR'])})開く",
@@ -492,8 +531,8 @@ SHAPE = ["40〜300㎡", "65〜93%", "15cm以上", "頂点が5個以上"]
 KNOWN = {
     ART: {
         COUNTED: [*COMMON, "95%区間", "でたらめに答えたときの25%", "25m", *SHAPE, "長さ1m以上", "300軒で9割以上当たった区画", "左右45度まで", "5%未満の地域", "300㎡以下", "人口500人以上", "500m四方", "10%以上住む", "どちらも1.4倍以上",
-                  "45度以内", "1,000回ずつ", "1,000軒の行では", "1,000軒に満たない", "300軒は、欠けのある", "300軒で9割以上", "300軒の中央値を国ごとに", "約100km四方", "4つに分け", "どの組でも1.5倍を", "東の2倍", "開いた方角4つ×道の方角5つ"],
-        WORDS: ["7億棟の建物の地図", "課題が2つ", "、2つの地図を", "次の4つをすべて", "頂点が4個だけで", "頂点が4個だけの", "角を1つ落とした五角形", "頂点が1個多く", "次の2つが", "1つは、道が家を引く力", "もう1つは、道が北の家", "決まりは2つあります。1つは建物の", "もう1つは、外国人", "6つの区画", "説明の1つは、2種類の家", "本当に2種類の家", "の2か所に", "この2か所を", "1つの組織", "同じまとまりの中で2つの組", "3か所の家の輪郭", "輪郭も3か所", "1/4、半分、3/4", "この3か国の家は", "次の3つに", "2つを平均", "1年の大半", "1か所ずつ", "1棟1行", "1本の Data Pipeline", "の1つ目は",
+                  "45度以内", "1,000回ずつ", "1,000軒の行では", "1,000軒に満たない", "300軒は、欠けのある", "300軒で9割以上", "300軒の中央値を国ごとに", "約100km四方", "4つに分け", "どの組でも1.5倍を", "東の2倍", "開いた方角4つ×道の方角5つ", "300㎡という上限", "300㎡までは", "300㎡を超えると"],
+        WORDS: ["7億棟の建物の地図", "課題が2つ", "、2つの地図を", "次の4つをすべて", "頂点が4個だけで", "頂点が4個だけの", "角を1つ落とした五角形", "頂点が1個多く", "次の2つが", "2つの地図で値が違う", "外で1本ずつ", "1つは、道が家を引く力", "もう1つは、道が北の家", "決まりは2つあります。1つは建物の", "もう1つは、外国人", "6つの区画", "説明の1つは、2種類の家", "本当に2種類の家", "の2か所に", "この2か所を", "1つの組織", "同じまとまりの中で2つの組", "3か所の家の輪郭", "輪郭も3か所", "1/4、半分、3/4", "この3か国の家は", "次の3つに", "2つを平均", "1年の大半", "1か所ずつ", "1棟1行", "1本の Data Pipeline", "の1つ目は",
                 "1行目には", "点を1つ押す", "1区画ごとの色", "3つのことが", "1つの表に", "もう1つの仕組み", "計算の本体は1つ", "1つのセッション", "ADLS Gen2", "2本目が", "ノートブック1本", "F4", "1棟ずつ", "1〜3のうち", "4と、Fabric", "令和2年"],
         PILOT: ["日本の「道の力」は1.64倍", "香川県を測ると1.11倍"],
         RECORD: ["350.8GB", "277.7GB", "約173GB", "172.9GB", "0.5GB", "約40時間", "費用は0円", "HTTP 430", "最長60日", "2027年2月中旬"],
@@ -508,7 +547,7 @@ KNOWN = {
     RES: {
         COUNTED: [*COMMON, "95%区間", "同じ5km四方", "約100km四方", "でたらめなら25%", "25m以内", *SHAPE, "同じ市区町村で5%未満", "20区画以上ある", "1.4倍以上", "1.4倍をわずかに", "4つの緯度(北緯30〜45度、南緯35〜40度)", "45度以内", "1,000回くり返した", "1,000軒に足りず、1,000軒の行", "300軒はそれぞれ", "近い順に300軒",
                   "国境から10km以内の家を、0.25度のまとまり", "偽の国境(10km以内の帯と、10〜20kmの帯)", "国境から20km以内の家を含まない", "0.05度", "0.005度四方", "2倍を超えて違う", "5か所に満たない",
-                  "4つに分けた", "どの組でも1.5倍を", "1区画の棟数の分布", "道を1つずつそろえて", "その緯度に10区画以上ある国と地域ごと", "南緯30〜45度では", "まとまりが5つ以上"],
+                  "4つに分けた", "どの組でも1.5倍を", "1区画の棟数の分布", "道を1つずつそろえて", "その緯度に10区画以上ある国と地域ごと", "南緯30〜45度では", "まとまりが5つ以上", "300㎡という上限", "300㎡までの3つの帯", "300㎡を超え", "300㎡以下の建物", "40〜80㎡で一番強く", "80〜150㎡より弱い", "300〜1,000㎡の大きな建物", "300〜1,000㎡の建物では、南への偏りが見えない"],
         WORDS: ["F4", "2つの地図で場所をそろえる", "`2_road.png`", "上位6区画", "説明の1つ", "この2つ", "2つの値", "3か国の区画", "1年の大半", "1つずつ抜いて", "1つの施設", "1か所に数棟", "キャンプ瑞慶覧の2か所", "この2か所を除いた", "パイプライン1回", "追加検証5つ", "1本ずつ", "本物の国境と、両国の偽の国境が3つともそろう", "理由は2つ", "1つは、東西比", "もう1つは", "1つの町", "`3_world.png`", "`4_countries.png`", "`8_hungary.png`", "が1つのまとまりに", "の1つのまとまりに", "輪郭を3か所で", "1/4、半分、3/4", "取り出した3区画", "1か所が高い値"],
         PILOT: ["(下見は1.88倍)", "道が北なら0.97倍"],
         RECORD: [table("| 範囲 | 地図 | 全体 | 取り込みと測定 | 道の結び付け | 集計 | Spark が読んだ量 |", *RUN_LOG), "2026年12月30日", "2026年12月31日", "2020年に外国人が", "費用は0円", "8.7GBを62秒", "(16分)", "2分27秒", "4.3GB"],
@@ -544,6 +583,14 @@ def bad_tables():
     for k, public in (("gsi", gsi_counts), ("overture", osm_counts)):
         out += bad_kagawa(f"{k}/kagawa_counts.csv", kagawa_counts[k], kagawa_group[k], public)
     out += [f"{t.relative_to(R)}: inf がある" for t in sorted(R.rglob("*.csv")) if np.isinf(pd.read_csv(t).select_dtypes("number")).any(axis=None)]
+    for k, t, public in (("gsi", th_counts["gsi"], gsi_counts), ("overture", th_counts["overture"], osm_counts.loc[big_osm.index])):
+        by = {name: d.set_index(["cell_y", "cell_x"])[WIDE["COUNTS"]] for name, d in t.groupby("limit")}
+        now = public[WIDE["COUNTS"]]
+        if not (by["40-80"] + by["80-150"] + by["150-300"]).equals(now):
+            out.append(f"{k}/japan_thresholds_counts.csv: 300㎡までの3つの帯の合計が、区画別の棟数と違う")
+        side = lambda d: pd.DataFrame({s: d[[c for c in d if c[0] == s]].sum(axis=1) for s in "ENWS"})
+        if not side(by["road12"]).equals(side(now)) or any((by[n] > now).any(axis=None) for n in ("fill85", "diagonal")):
+            out.append(f"{k}/japan_thresholds_counts.csv: 条件を絞った棟数が、区画別の棟数と合わない")
     for k, d in WIDE["tables"]().items():
         have, names = pd.read_csv(R / k), [c for c in d if not pd.api.types.is_numeric_dtype(d[c])]
         if list(have) != list(d) or have[names].to_numpy().tolist() != d[names].to_numpy().tolist() or not np.allclose(have.drop(columns=names), d.drop(columns=names), rtol=1e-6, equal_nan=True):
