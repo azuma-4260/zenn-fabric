@@ -25,8 +25,13 @@ BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 DIV = LinearSegmentedColormap.from_list("div", ["#0e3d7e", "#257de0", "#84b9f3", "#e6e6e6", "#f5a3a0", "#dc3c3d", "#8e1b1f"])
 mpl.rcParams.update({"font.family": next(([f] for f in ("Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic") if f in mpl.font_manager.get_font_names()), ["sans-serif"]), "font.size": 11, "text.color": INK, "axes.labelcolor": SUB, "xtick.color": SUB, "ytick.color": SUB,
                      "axes.edgecolor": GRID, "axes.spines.top": False, "axes.spines.right": False, "axes.unicode_minus": False, "savefig.dpi": 200, "figure.facecolor": "white"})
-GSI = "国土地理院 最適化ベクトルタイル(2026年11月26日版)を加工して作成"
-OSM = f"© OpenStreetMap contributors, Overture Maps Foundation({pd.read_csv(R / 'overture/world_group.csv').version[0]}、ODbL)を加工して作成"
+VERSION = {k: pd.read_csv(R / f"{k}_group.csv").version[0] for k in ("gsi/japan", "overture/world")}
+# 集計表に残る国土地理院の版は ETag なので、配布元の最終更新日に直す。新しい版は idea/plan/data.md の1節で確かめて足す
+GSI_DATE = {"8f362ed1d08130b73c6936bc72d0fc76-2015": "2026年11月26日"}
+if VERSION["gsi/japan"] not in GSI_DATE:
+    sys.exit(f"国土地理院の版 {VERSION['gsi/japan']} の最終更新日が分からない。figures.py の GSI_DATE に足す")
+GSI = f"出典:国土地理院ウェブサイト(https://github.com/gsi-cyberjapan/optimal_bvmap)\n国土地理院 最適化ベクトルタイル({GSI_DATE[VERSION['gsi/japan']]}版)を加工して作成"
+OSM = f"© OpenStreetMap contributors, Overture Maps Foundation({VERSION['overture/world']}、ODbL)を加工して作成"
 NE = "国の境目: Made with Natural Earth"
 
 
@@ -72,6 +77,12 @@ def cells(ax, d, col, norm, size, alpha=1):
     ax.scatter(o.cell_x / 20 + 0.025, o.cell_y / 20 + 0.025, c=np.log2(o[col]), cmap=DIV, norm=norm, s=size, marker="s", linewidths=0, zorder=2, alpha=alpha)
 
 
+def outside(d, *axes):
+    """値はあるのに、どの地図の範囲にも入らず、描かれない区画"""
+    x, y = d.cell_x / 20 + 0.025, d.cell_y / 20 + 0.025
+    return d[~np.any([x.between(*a.get_xlim()) & y.between(*a.get_ylim()) for a in axes], axis=0)]
+
+
 def method():
     """どちらに開いた形かを決める手順。形は説明用の絵で、実在の家ではない"""
     fig = plt.figure(figsize=(11.5, 5))
@@ -107,22 +118,22 @@ def japan():
     d = pd.read_csv(R / "gsi/japan_cells.csv")
     g = pd.read_csv(R / "gsi/japan_group.csv").set_index(["cells_used", "name"])
     every = g.loc["全部", "ns_all"]
-    fig = plt.figure(figsize=(8, 8.4))
-    head(fig, f"日本の家は、南に開いた形が北の{g.ratio['400棟以上', 'ns_all']:.2f}倍ある",
-         f"約5km四方の区画ごとの南北比。南か北に開いた建物が400棟以上ある{len(d):,}区画\nそのうち{(d.ns_all > 1).mean():.0%}で、南が北より多い。400棟に満たない区画も含めた{int(every.cells):,}区画の合計では{every.ratio:.2f}倍", f"{GSI}\n海岸線: Made with Natural Earth")
-    norm = scale(fig, [0.56, 0.14, 0.38, 0.018], "南に開いた家 ÷ 北に開いた家")
-    ax = fig.add_axes([0.02, 0.06, 0.96, 0.79])
+    fig = plt.figure(figsize=(8, 8.9))
+    norm = scale(fig, [0.56, 0.155, 0.38, 0.017], "南に開いた家 ÷ 北に開いた家")
+    ax = fig.add_axes([0.02, 0.08, 0.96, 0.746])
     ax.add_collection(coast())
     cells(ax, d, "ns_all", norm, 3.2)
     ax.set(xlim=(128.3, 146.2), ylim=(30.1, 45.7), aspect=1 / np.cos(np.radians(37)))
     ax.axis("off")
-    o = fig.add_axes([0.06, 0.6, 0.24, 0.19])
+    o = fig.add_axes([0.06, 0.59, 0.24, 0.18])
     o.add_collection(coast())
     cells(o, d, "ns_all", norm, 5)
     o.set(xlim=(127.5, 128.4), ylim=(26.0, 26.95), aspect=1.12, xticks=[], yticks=[])
     o.set_title("沖縄本島", fontsize=9, color=SUB, loc="left")
     for s in o.spines.values():
         s.set(visible=True, color=GRID)
+    head(fig, f"日本の家は、南に開いた形が北の{g.ratio['400棟以上', 'ns_all']:.2f}倍ある",
+         f"約5km四方の区画ごとの南北比。南か北に開いた建物が400棟以上ある{len(d):,}区画\nそのうち{(d.ns_all > 1).mean():.0%}で、南が北より多い。400棟に満たない区画も含めた{int(every.cells):,}区画の合計では{every.ratio:.2f}倍\n点の無い所は、400棟に満たない区画か、日本の外\n先島諸島と奄美群島の{len(outside(d, ax, o))}区画は、集計に入れたが、図の範囲の外にある", f"{GSI}\n海岸線: Made with Natural Earth")
     return fig
 
 
@@ -130,11 +141,11 @@ def road():
     d = pd.read_csv(R / "gsi/japan_confirm.csv").query("part == '下見に使っていない'").set_index("name")
     wide = {r: wide_ci(gsi_flat[gsi_flat.pilot == 0], ns(r)) for r in "ENWS"}
     same = {k: (v(both.sum()), *wide_ci(both.reset_index(), v)) for k, v in (("国土地理院", ns("N")), ("OpenStreetMap", ns("N", "_osm")))}
-    fig = plt.figure(figsize=(8, 5.7))
+    fig = plt.figure(figsize=(8, 5.9))
     head(fig, "国土地理院の地図の合計では、道が北でも南に開いた家のほうが多い",
          f"最寄りの道の方角ごとの南北比。当初の下見に重ならない{int(d.cells['ns_all']):,}区画の合計。( )は棟数\n濃い線は、約100km四方のまとまりを単位に選び直した95%区間\n両方の地図で400棟以上ある{len(both):,}区画(下見の{int(both.pilot.sum())}区画も含む)にそろえると、道が北の家は\n"
          + "、".join(f"{k} {a:.2f}倍({lo:.2f}〜{hi:.2f})" for k, (a, lo, hi) in same.items()) + "\nどちらの区間も1倍をまたぐ。国土地理院の値は OpenStreetMap の{:.2f}倍({:.2f}〜{:.2f})".format(gsi_over_osm(both.sum()), *wide_ci(both.reset_index(), gsi_over_osm)), f"{GSI}\n注記の OpenStreetMap の値: {OSM}")
-    ax = fig.add_axes([0.2, 0.17, 0.74, 0.47])
+    ax = fig.add_axes([0.2, 0.198, 0.74, 0.454])
     for y, (k, n) in enumerate((("ns_n", "道が北"), ("ns_e", "道が東"), ("ns_w", "道が西"), ("ns_s", "道が南"))):
         lo, hi = wide[k[-1].upper()]
         ax.plot([1, d.ratio[k]], [y, y], color=BLUE, lw=2, alpha=0.35)
@@ -154,16 +165,18 @@ def world():
     d = d[d.ns_side.notna()]
     few = d.ns_side_n < 400
     s35 = d[d.lat_band == "S35"].groupby("country").ns_side_n.sum()
-    fig = plt.figure(figsize=(11, 6.3))
-    head(fig, "南に開く家が多いのは、日本だけではない。南緯35〜40度では北に開く",
-         f"最寄りの道が東か西にある家だけで数えた南北比。{len(d):,}区画。白い所は、描かれた建物が少ないなどの理由で、値を出していない\n薄い色は、そのうち南か北に開いた家が400棟に満たない区画(全体の{few.mean():.0%})。1区画ごとの値は不確かなので、広い範囲の傾向を見る", f"{OSM}\n海岸線: Made with Natural Earth", 0.975)
-    norm = scale(fig, [0.05, 0.3, 0.2, 0.018], "南に開いた家 ÷ 北に開いた家")
-    ax = fig.add_axes([0, 0.06, 1, 0.8], zorder=-1)
+    fig = plt.figure(figsize=(11, 6.55))
+    norm = scale(fig, [0.05, 0.2885, 0.2, 0.018], "南に開いた家 ÷ 北に開いた家")
+    ax = fig.add_axes([0, 0.06, 1, 0.765], zorder=-1)
     ax.add_collection(coast())
     cells(ax, d[few], "ns_side", norm, 1.1, 0.4)
     cells(ax, d[~few], "ns_side", norm, 1.1)
     ax.set(xlim=(-170, 180), ylim=(-56, 72), aspect=1.2)
     ax.axis("off")
+    far = outside(d, ax)
+    head(fig, "南に開く家が多いのは、日本だけではない。南緯35〜40度では北に開く",
+         f"最寄りの道が東か西にある家だけで数えた南北比。南か北に開いた家が、道の方角を問わず400棟以上ある区画のうち、比を出せた{len(d):,}区画\n薄い色は、道が東か西の家に絞ると400棟に満たない区画(全体の{few.mean():.0%})。1区画ごとの値は不確かなので、広い範囲の傾向を見る\n"
+         f"点の無い所は、この条件に合わず、図の対象外。家が無いとも、偏りが無いとも限らない。{'、'.join(far.country_ja.unique())}の{len(far)}区画は、図の範囲の外にある", f"{OSM}\n海岸線: Made with Natural Earth", 0.975)
     ax.text(110, -52, f"南緯35〜40度で数えた家の{s35[['AUS', 'NZL']].sum() / s35.sum():.0%}は、\nオーストラリアとニュージーランドにある", fontsize=8.5, color=SUB, ha="right", va="bottom", linespacing=1.4, bbox=dict(color="white", pad=1))
     return fig
 
@@ -203,10 +216,10 @@ def countries():
 
 def bases():
     d = pd.read_csv(R / "overture/japan_bases.csv")
-    fig = plt.figure(figsize=(8.4, 4.8))
+    fig = plt.figure(figsize=(8.4, 5))
     head(fig, "米軍基地の中も、自衛隊の施設の中も、南への偏りが見えない",
-         "施設の中と、輪郭から1.5km以内の南北比。40〜300㎡の建物、道の条件はそろえていない\n( )は南か北に開いた棟数。線は95%区間", f"建物: {GSI}\n施設の輪郭: © OpenStreetMap contributors, Overture Maps Foundation(ODbL)")
-    ax = fig.add_axes([0.26, 0.2, 0.68, 0.53])
+         "施設の中と、輪郭から1.5km以内の南北比。40〜300㎡の建物、道の条件はそろえていない\n( )は南か北に開いた棟数。線は95%区間", f"建物の{GSI}\n施設の輪郭: {OSM}")
+    ax = fig.add_axes([0.26, 0.232, 0.68, 0.509])
     q = d[(d["size"] == "40-300") & (d.roads == "all")].set_index(["kind", "place"])
     for y, (k, p, n) in zip((0, 1, 2.6, 3.6), (("us", "in", "米軍基地の中"), ("us", "out", "その周り"), ("sdf", "in", "自衛隊の施設の中"), ("sdf", "out", "その周り"))):
         r, c = q.loc[(k, p)], ORANGE if p == "in" else BLUE
@@ -225,11 +238,11 @@ def north():
     d = pd.read_csv(R / "overture/world_north.csv")
     jp = d.set_index(["place", "n"]).loc[("日本", 300)]
     gsi = pd.read_csv(R / "gsi/japan_north.csv").set_index("n").loc[300]
-    fig = plt.figure(figsize=(8, 5.8))
+    fig = plt.figure(figsize=(8, 6.05))
     head(fig, "日本では、家の多い区画なら、たいてい家の形だけで北が分かる",
          "南か北に開いた家が400棟以上ある、約5km四方の区画だけで試した。欠けのある家を区画の全体から無作為に選び、\n開いた方角の平均を「南」と答えたときの正答率(区画の中央値)。45度以内を当たりとした\n"
-         f"日本で、300軒で9割以上当たる区画は{jp.south_over90 / jp.cells:.0%}({int(jp.cells):,}のうち{int(jp.south_over90):,})。国土地理院の地図では{gsi.south_over90 / gsi.cells:.0%}\n1,000軒は、欠けのある家が足りない区画を除く", OSM)
-    ax = fig.add_axes([0.09, 0.17, 0.62, 0.53])
+         f"日本で、300軒で9割以上当たる区画は{jp.south_over90 / jp.cells:.0%}({int(jp.cells):,}のうち{int(jp.south_over90):,})。国土地理院の地図では{gsi.south_over90 / gsi.cells:.0%}\n1,000軒は、欠けのある家が足りない区画を除く", f"{OSM}\n注記の国土地理院の値の{GSI}")
+    ax = fig.add_axes([0.09, 0.204, 0.62, 0.508])
     for who, c in (("日本", ORANGE), ("海外の北半球", BLUE), ("海外の北緯30〜45度", "#84b9f3"), ("海外の南半球", AQUA)):
         q = d[d.place == who].sort_values("n")
         ax.plot(q.n, q.south_median * 100, color=c, lw=2, marker="o", ms=8, mec="white", mew=1.5)
