@@ -147,7 +147,7 @@ FX_WAIT=1500 uv run --with ms-fabric-cli python fabric/tools/fx.py run borders r
 
 ### 面積と条件を変えて数え直す
 
-全国と全世界の集計が `Completed` になった後に動かす。保存済みの建物表を読み、実行の記録(`run_log`)に1行を足す。ほかの表は書き換えない。試用版の F4 では、どちらの地図も約1分半かかった。1回目の直後は Spark の枠が空いておらず、2回目が HTTP 430 で断られることがある。1分ほど待って、もう一度動かす。
+全国と全世界の集計が `Completed` になった後に動かす。保存済みの建物表と区画の表を読み、実行の記録(`run_log`)に1行を足す。ほかの表は書き換えない。試用版の F4 では、どちらの地図も約1分半かかった。1回目の直後は Spark の枠が空いておらず、2回目が HTTP 430 で断られることがある。1分ほど待って、もう一度動かす。
 
 ```sh
 uv run --with ms-fabric-cli python fabric/tools/fx.py deploy thresholds
@@ -155,7 +155,12 @@ FX_WAIT=600 uv run --with ms-fabric-cli python fabric/tools/fx.py run thresholds
 FX_WAIT=600 uv run --with ms-fabric-cli python fabric/tools/fx.py run thresholds region=world source=overture
 ```
 
-結果は `Files/export/` の `japan_gsi_thresholds.csv` と `world_overture_thresholds.csv` に出る。中身は、条件と区画ごとの棟数。世界の集計(`region=world`)から動かしても、数えるのは日本の区画だけ。
+結果は `Files/export/` の `japan_gsi_thresholds.csv` と `world_overture_thresholds.csv` に出る。中身は、条件と区画ごとの棟数。世界の集計(`region=world`)から動かしても、数えるのは日本の区画だけ。`summarize.py` はこの2つを必ず読むので、ほかの CSV と同じフォルダに取る。無いときや、地図の版が集計と違うときは、公開表を書き換える前に止まる。
+
+```sh
+uv run --with ms-fabric-cli python fabric/tools/fx.py get Files/export/japan_gsi_thresholds.csv 手元/japan_gsi_thresholds.csv
+uv run --with ms-fabric-cli python fabric/tools/fx.py get Files/export/world_overture_thresholds.csv 手元/world_overture_thresholds.csv
+```
 
 ### 実行の続きを待つ
 

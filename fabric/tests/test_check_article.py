@@ -65,10 +65,19 @@ def test_every_number_is_checked(doc, part):
     (RES, "3か国のうちザンビアだけ", "3か国のうちマラウイだけ"),
     (RES, "1倍より上にあるのは45、下にあるのは11", "1倍より上にあるのは11、下にあるのは45"),
     (ART, "| 建物の面積 | 国土地理院(4,451区画) | OpenStreetMap(1,590区画) |", "| 建物の面積 | OpenStreetMap(1,590区画) | 国土地理院(4,451区画) |"),
-    (ART, "国土地理院の4,451区画全体では、95%区間が1倍をまたぎます", "国土地理院の4,451区画全体では、95%区間が1倍より小さくなります"),
+    (ART, "300〜1,000㎡では、国土地理院の95%区間が1倍をまたぎ", "300〜1,000㎡では、国土地理院の95%区間が1倍を下回り"),
+    (ART, "となり、どちらも北に開いた建物", "となり、どちらも南に開いた建物"),
+    (ART, "残りの2,867区画では1.22倍", "残りの1,584区画では1.22倍"),
+    (ART, "国土地理院の同じ4,451区画で変えて", "OpenStreetMap の同じ4,451区画で変えて"),
+    (ART, "北東や南西など方角の境目から15度以内", "東西南北から15度以内"),
+    (ART, "下見の区画も含めた国土地理院の4,451区画", "下見の区画も含めた OpenStreetMap の4,451区画"),
+    (ART, "1.50倍から1.65倍に上がりました", "1.50倍から1.65倍に下がりました"),
     (RES, "で、95%区間が1倍をまたぐ。OpenStreetMap では0.78倍", "で、区間の全体が1倍より小さい。OpenStreetMap では0.78倍"),
+    (RES, "建物が400棟以上ある約100km四方", "建物が400棟未満の約100km四方"),
+    (RES, "300㎡以下の建物より南北比が小さい", "300㎡以下の建物より南北比が大きい"),
     (RES, "1倍を下回るのは、国土地理院で19、OpenStreetMap で25", "1倍を下回るのは、国土地理院で25、OpenStreetMap で19"),
-    (TOP, "国土地理院で0.96倍、OpenStreetMap で0.78倍", "国土地理院で0.78倍、OpenStreetMap で0.96倍"),
+    (RES, "国土地理院の地図で道が北にある家は、12m", "OpenStreetMap の地図で道が北にある家は、12m"),
+    (TOP, "300〜1,000㎡の建物に限ると0.96倍で、南への偏りは見えない", "300〜1,000㎡の建物に限ると0.96倍で、南への偏りが強い"),
     (RES, "国土地理院の4,219区画(下見に重なる区画を除く)", "OpenStreetMap の4,219区画(下見に重なる区画を除く)"),
 ])
 def test_rejects_swapped_meaning(doc, old, new):
@@ -88,3 +97,21 @@ def test_rejects_swapped_rows(label):
 def test_new_number_must_be_checked(doc):
     assert bad_text(doc, DOCS[doc] + "\n新しく足した値は7.89倍、棟数は12345\n")
     assert bad_text(doc, DOCS[doc] + "\n参照先は https://example.com/、南北比は7.89倍\n")
+
+
+@pytest.mark.parametrize("source, cell, limit, move", [("overture", (665, 2611), None, None), ("overture", (713, 2802), "road12", ("N_X", "N_S")), ("gsi", (686, 2680), "fill85", ("S_E", "S_W"))])
+def test_rejects_broken_thresholds(source, cell, limit, move):
+    """条件別の棟数から区画が1つ欠けても、条件を絞ったのに増えた棟数が混ざっても見つける"""
+    tables, t = check["bad_tables"].__globals__["th_counts"], check["th_counts"][source]
+    at = (t.cell_y == cell[0]) & (t.cell_x == cell[1])
+    bad = t[~at] if move is None else t.copy()
+    if move:
+        row = bad.index[at & (bad.limit == limit)][0]
+        now = check[{"gsi": "gsi_counts", "overture": "osm_counts"}[source]].loc[cell, move[1]]
+        bad.loc[row, move[0]] -= now + 1 - bad.loc[row, move[1]]
+        bad.loc[row, move[1]] = now + 1
+    try:
+        tables[source] = bad
+        assert any(s.startswith(f"{source}/japan_thresholds_counts.csv") for s in check["bad_tables"]())
+    finally:
+        tables[source] = t
