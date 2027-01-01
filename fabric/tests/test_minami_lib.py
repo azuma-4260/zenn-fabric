@@ -225,6 +225,8 @@ def test_place_matches_shapely():
 
 def test_base_names():
     assert lib["base_kind"](["航空自衛隊三沢基地", "キャンプ・コートニー", "JGSDF Camp Itazuma", "旧米軍相模総合補給廠返還地", "饗庭野演習場", None]).tolist() == ["sdf", "us", "sdf", "other", "other", "other"]
+    # 除く言葉は日本語だけ。英語の Training では除かない(method.md の6節)
+    assert lib["base_kind"](["Combined Arms Training Center Camp Fuji", "北部訓練場 (米軍)"]).tolist() == ["us", "other"]
 
 
 def test_mesh_code_matches_pilot():
