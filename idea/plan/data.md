@@ -38,7 +38,7 @@
        print(kind, d.where(f"NOT {sure}").count())
    ```
 
-2. 0件でなければ、`ingest_overture`、`join_roads`、`bases`、`local_run.py`、`outlines.py` の絞り込みに、上の `sure` と同じ条件を足して、その地物を外す。外さずに使うなら、その出典の規約を確かめ、1節と2節の表、図の出典に足す。
+2. 0件でなければ、`ingest_overture`、`join_roads`、`bases`、`probe_overture`、`local_run.py`、`outlines.py` の絞り込みに、上の `sure` と同じ意味の条件を足して、その地物を外す。`local_run.py` は Python、`outlines.py` は DuckDB なので、それぞれの書き方に直す。外さずに使うなら、その出典の規約を確かめ、1節と2節の表、図の出典に足す。
 
 `borders` は `sources` のすべてが OpenStreetMap の線だけを使うので、この確認は要らない。この式は、香川の範囲の実データ(3つとも0件)と、出典を別のデータにしたり、名前を空にしたり、全体の出典を消したりした作り物の行(見つかる)で、手元の Spark 3.5 を使って確かめた。Fabric では動かしておらず、全世界の建物の `/geometry` も調べていない。
 
