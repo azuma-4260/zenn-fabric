@@ -121,6 +121,37 @@ print("1次メッシュ", len(first), "升目", len(P), "市区町村の行", le
 
 # CELL ********************
 
+def compare_pairs(s, n, mate_s, mate_n, town, times=2000, seed=1):
+    """外国人の多い升目1つと、その相手の升目を足したものを1組にして比べる。s と n は、南と北に開いた棟数。
+    どちらかに南北の棟数が無い組は、両側から外す。相手の比は、升目の棟数で重みを付けて、多い側の場所の分布にそろえる。
+    95%区間は2通り。lo と hi は組を、town_lo と town_hi は市区町村を単位に選び直す。相手の升目は同じ市区町村の中で何度も使うので、組どうしは無関係ではない"""
+    s, n, mate_s, mate_n = (np.asarray(v, float) for v in (s, n, mate_s, mate_n))
+    ok = (s + n > 0) & (mate_s + mate_n > 0)
+    s, n, south, town = s[ok], n[ok], mate_s[ok] / (mate_s + mate_n)[ok], np.asarray(town)[ok]
+    t = np.column_stack([s, n, (s + n) * south, (s + n) * (1 - south)])
+
+    def ratios(v):
+        with np.errstate(divide="ignore", invalid="ignore"):
+            many, few = v[..., 0] / v[..., 1], v[..., 2] / v[..., 3]
+            return {"ratio": many, "mate_ratio": few, "ratio_of_ratio": many / few}
+
+    out = {"meshes": int(ok.sum()), "dropped": int((~ok).sum()), "town_units": len(set(town)), "houses": int(t[:, :2].sum())} | ratios(t.sum(0))
+    for unit, by in (("", np.arange(len(t))), ("town_", town)):
+        u = pd.DataFrame(t).groupby(by).sum().to_numpy()
+        draw = ratios(np.random.default_rng(seed).multinomial(len(u), np.full(len(u), 1 / len(u)), size=times) @ u)
+        for k, name in (("ratio", ""), ("mate_ratio", "mate_"), ("ratio_of_ratio", "rr_")):
+            out[f"{name}{unit}lo"], out[f"{name}{unit}hi"] = np.nanquantile(draw[k], [0.025, 0.975])
+    return ok, out
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
 d = P[P.people >= 500].merge(m, on="mesh")
 d["rate"] = d.foreign / d.people
 of = T.groupby("km").town.agg(set).to_dict()
@@ -141,19 +172,13 @@ for th in (0.10, 0.05, 0.15):
         mate.append(c)
     ok = np.array([len(c) > 0 for c in mate])
     G, mate = H[ok], [c for c in mate if c]
+    town = np.array([sorted(t)[0] for t in G.towns])  # 市区町村をまたぐ升目は、番号の小さいほうに入れる
     for roads, (s, n, j) in {"all": ("s", "n", 0), "side": ("s_side", "n_side", 2)}.items():
-        a, e = G[s].to_numpy(float), G[n].to_numpy(float)
         q = np.array([L[c][:, j:j + 2].sum(0) for c in mate])
-        w = np.where(q.sum(1) > 0, a + e, 0)
-        p = np.divide(q[:, 0], q.sum(1), out=np.zeros(len(q)), where=q.sum(1) > 0)
-        draw = np.random.default_rng(1).multinomial(len(a), np.full(len(a), 1 / len(a)), size=2000)
-        x = draw @ (w * p) / (draw @ w)
-        hi, lo = (draw @ a) / (draw @ e), x / (1 - x)
-        x0 = (w * p).sum() / w.sum()
-        ci = lambda v: [float(k) for k in np.nanquantile(v, [0.025, 0.975])]
-        rows.append({"foreign_from": th, "roads": roads, "meshes": len(G), "no_mate": int((~ok).sum()), "towns": len({k for t in G.towns for k in t}), "houses": int(a.sum() + e.sum()),
-                     "ratio": a.sum() / e.sum(), "lo": ci(hi)[0], "hi": ci(hi)[1], "mate_ratio": x0 / (1 - x0), "mate_lo": ci(lo)[0], "mate_hi": ci(lo)[1],
-                     "ratio_of_ratio": (a.sum() / e.sum()) / (x0 / (1 - x0)), "rr_lo": ci(hi / lo)[0], "rr_hi": ci(hi / lo)[1]})
+        used, r = compare_pairs(G[s], G[n], q[:, 0], q[:, 1], town)
+        times_used = pd.Series([i for c, u in zip(mate, used) if u for i in c]).value_counts()
+        rows.append({"foreign_from": th, "roads": roads, "no_mate": int((~ok).sum()), "towns": len({k for t in G.towns[used] for k in t}),
+                     "mates": len(times_used), "mates_reused": int((times_used > 1).sum()), "mate_most_used": int(times_used.max())} | r)
     if th == 0.10:
         top = pd.Series([name[sorted(t)[0]] for t in G.towns]).value_counts().head(20)
 R = pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan)
