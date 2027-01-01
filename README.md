@@ -52,7 +52,8 @@ Azure に公開されているこの地図を写しを作らずに読み、国�
 1. `uv run --with numpy --with pandas python fabric/tools/check_article.py` で、数字と画像の参照が合っていることを確かめる。
 2. `article/draft.md` を `articles/記事のID.md` に移す。ID は半角の英小文字、数字、`-`、`_` で12〜50字。`check_article.py` の `ART` と、この README と [fabric/README.md](fabric/README.md) にある下書きへのリンクも、同じ場所に替えて、もう一度1を行う。
 3. Zenn の設定でこのリポジトリと `main` を連携し、`published: false` のまま push して、Zenn の下書きで図が出ることを確かめる。
-4. 書き手が公開を決めたら、`published: true` にして push する。
+4. 公開の直前に、[応募記事の一覧](https://zenn.dev/api/articles?contest_slug=microsoft-fabric-2026)を取り直し、[控え](contest/entries.md)に無い記事と題材が重なっていないかを確かめる。
+5. 書き手が公開を決めたら、`published: true` にして push する。
 
 リポジトリを連携せず Zenn の画面で書く場合は、9枚の図を画面から載せ、記事の画像の場所を Zenn が出した URL に替える。
 
@@ -80,6 +81,6 @@ Azure に公開されているこの地図を写しを作らずに読み、国�
 | [idea/note.md](idea/note.md) | 下見の記録1。本筋、世界の町、米軍基地 |
 | [idea/derive/note.md](idea/derive/note.md) | 下見の記録2。日当たりか道か、外国人の多い街、北を当てる、国境 |
 | `idea/dialogue/`、`idea/attack/` | AI同士の話し合いと、AIからの批評の原文 |
-| `contest/` | ほかの応募記事の一覧(12月29日時点)と、避ける題材の一覧 |
+| `contest/` | ほかの応募記事の一覧(2027年1月1日時点)と、避ける題材の一覧 |
 | `config.toml` | Fabric のワークスペースの ID を書く所。自分の ID は、写した `config.local.toml` に書く |
 | [LICENSE](LICENSE) | コード、集計表、文書それぞれの使える条件 |
