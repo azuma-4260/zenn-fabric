@@ -1,6 +1,9 @@
 """記事、README.md、結果の数字を1つずつ書き換えた写しで、check_article.py が失敗するかを確かめる"""
+import contextlib
+import io
 import re
 import runpy
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -78,6 +81,9 @@ def test_every_number_is_checked(doc, part):
     (RES, "1倍を下回るのは、国土地理院で19、OpenStreetMap で25", "1倍を下回るのは、国土地理院で25、OpenStreetMap で19"),
     (RES, "国土地理院の地図で道が北にある家は、12m", "OpenStreetMap の地図で道が北にある家は、12m"),
     (TOP, "300〜1,000㎡の建物に限ると0.96倍で、南への偏りは見えない", "300〜1,000㎡の建物に限ると0.96倍で、南への偏りが強い"),
+    (ART, "| 区画の南西の角 | 国土地理院 | OpenStreetMap |", "| 区画の南西の角 | OpenStreetMap | 国土地理院 |"),
+    (ART, "国土地理院の8,543棟に対して5,468棟", "国土地理院の5,468棟に対して8,543棟"),
+    (ART, "| 輪郭の頂点の平均(下見) | 1.43〜1.49倍 |", "| 輪郭の頂点の平均(下見) | 0.97〜1.01倍 |"),
     (RES, "国土地理院の4,219区画(下見に重なる区画を除く)", "OpenStreetMap の4,219区画(下見に重なる区画を除く)"),
 ])
 def test_rejects_swapped_meaning(doc, old, new):
@@ -115,3 +121,24 @@ def test_rejects_broken_thresholds(source, cell, limit, move):
         assert any(s.startswith(f"{source}/japan_thresholds_counts.csv") for s in check["bad_tables"]())
     finally:
         tables[source] = t
+
+
+@pytest.mark.parametrize("lat, lon, want", [(None, None, None), ("34.9", "140.9", "分からない")])
+def test_python_in_the_article_prints_what_is_written(monkeypatch, lat, lon, want):
+    """記事に載せた Python を動かすと、記事に書いた出力になる。公開した表は、GitHub の代わりに手元から読む"""
+    code, out = re.search(r"```python\n(import csv.*?)```\n\n```text\n(.*?)```", DOCS[ART], re.S).groups()
+    if want:
+        code = code.replace("34.3428", lat).replace("134.0466", lon)
+    root = "https://raw.githubusercontent.com/azuma-4260/zenn-fabric/main/"
+    monkeypatch.setattr("urllib.request.urlopen", lambda url: open(url.replace(root, f"{check['ROOT']}/"), "rb"))
+    with contextlib.redirect_stdout(io.StringIO()) as got:
+        exec(code, {})
+    assert want in got.getvalue() if want else got.getvalue() == out
+
+
+def test_readme_fetches_every_file_to_publish():
+    """手順書の命令が取る CSV と、summarize.py が要る CSV が同じ"""
+    runs = runpy.run_path(str(check["ROOT"] / "fabric/tools/summarize.py"))["RUNS"]
+    names = re.search(r"for f in (.*?); do", DOCS["fabric/README.md"], re.S)[1]
+    got = subprocess.run(["bash", "-c", f"echo {names}"], capture_output=True, text=True, check=True).stdout.split()
+    assert sorted(got) == sorted(f"{region}_{source}_{t}" for region, source, _, tables in runs for t in tables)
