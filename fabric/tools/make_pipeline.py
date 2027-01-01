@@ -45,7 +45,7 @@ def one_map(m, after=None):
 # 試用版の F4 では Spark を同時に1本しか動かせない。2つの地図は順に処理し、sessionTag で全工程が1つのセッションを使い回す。
 # 使い回さないと、前のノートブックの片付けが終わる前に次が始まり、HTTP 430 で断られる
 JP, WORLD = {"region": "japan", "bbox": "", "source": "gsi"}, {"region": "world", "bbox": "", "source": "overture"}
-steps = [("confirm_japan", "confirm", [], JP), ("bases", "bases", ["release"], JP), ("foreign", "foreign", [], JP), ("north_japan", "north", [], JP), ("north_world", "north", [], WORLD)]
+steps = [("confirm_japan", "confirm", [], JP), ("bases", "bases", ["release"], JP), ("foreign", "foreign", [], JP), ("north_japan", "north", [], JP), ("north_world", "north", [], WORLD), ("confirm_world", "confirm", [], WORLD)]
 extra = {
     "name": "use_extra", "type": "IfCondition", "dependsOn": [{"activity": "use_overture", "dependencyConditions": ["Succeeded"]}],
     "typeProperties": {
