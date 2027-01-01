@@ -83,6 +83,15 @@ def test_quarters_have_equal_houses():
     assert quarter(few).tolist() == [1, 1, 2, 4]
 
 
+def test_thresholds_add_up_to_the_current_rule():
+    """今の条件の行は、300㎡までの3つの帯だけの合計になる。300㎡を超える建物は入らない"""
+    size = {"40-80": 1.0, "80-150": 3.0, "150-300": 2.0, "300-1000": 0.5}
+    r = lib["thresholds"](pd.concat([town(6, [v] * 6).assign(limit=k) for k, v in size.items()], ignore_index=True)).set_index("limit")
+    assert list(r.index) == ["40-300", *size] and r.n["40-300"] == r.n[["40-80", "80-150", "150-300"]].sum()
+    assert np.allclose(r.ns_side[list(size)], list(size.values()), rtol=0.01)
+    assert np.isclose(r.ns_side["40-300"], (1 / 2 + 3 / 4 + 2 / 3) / (1 / 2 + 1 / 4 + 1 / 3), rtol=0.01)
+
+
 def test_density_finds_known_road_pull():
     """家の多い区画だけ、道の側に2倍開きやすい町を作ると、道の力は多い組だけ2倍になり、南北比は変わらない"""
     few, many = town(20, [1.0] * 20), town(20, [1.0] * 20, cells=2)

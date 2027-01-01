@@ -32,6 +32,7 @@ flowchart LR
 | `foreign` | 外国人の多い地域を、同じ市区町村のほかの地域と比べる |
 | `north` | 家の形だけで北を当てる |
 | `borders` | 陸の国境の両側を比べる。パイプラインには入れておらず、全世界の集計の後に1本で動かす |
+| `thresholds` | 面積の帯や数える条件を変えて、日本の区画を数え直す。これもパイプラインには入れておらず、全国か全世界の集計の後に1本で動かす |
 | `lookup` | 緯度と経度を入れると、その場所の南北比、道が北の家と南の家で平均した南北比、道の力を答える |
 | `minami_cells` | Power BI の表定義(セマンティックモデル)。`cell_stats` を Direct Lake で直接読み、画面に出す比を棟数から計算する |
 | `minami_map` | Power BI の画面(レポート)。世界地図か日本地図から場所を選ぶと、その場所の値が出る |
@@ -55,7 +56,7 @@ flowchart LR
 3. ワークスペースの設定 → Data Engineering/Science → Spark 設定 → 高コンカレンシーで、「パイプラインで複数のノートブックを実行する」を有効にする。全工程が1つの Spark セッションを使い回す。
 4. Python 3.11以上を使う。リポジトリのルートで `uv tool install ms-fabric-cli` を実行し、`fab auth login` で Fabric にサインインする。
 5. リポジトリ直下の [config.toml](../config.toml) を `config.local.toml` という名前で写し、`id` に自分のワークスペースの ID を書く。ID は、Fabric でワークスペースを開いたときの URL の `/groups/` に続く値。ほかのファイルは直さなくてよい。`fx.py deploy` が、ノートブックやパイプラインの `{{workspace}}` と `{{minami.Lakehouse}}` を、このワークスペースの ID と、`minami` という名前のレイクハウスの ID に置き換えて取り込む。
-6. 先に `borders` を除く11本のノートブックを取り込み、次にパイプラインを取り込む。2回目の `deploy` は、先に作ったノートブックの ID をパイプラインの定義に埋める。
+6. 先に `borders` と `thresholds` を除く11本のノートブックを取り込み、次にパイプラインを取り込む。2回目の `deploy` は、先に作ったノートブックの ID をパイプラインの定義に埋める。
 
    ```sh
    uv run --with ms-fabric-cli python fabric/tools/fx.py deploy \
@@ -144,6 +145,18 @@ FX_WAIT=1500 uv run --with ms-fabric-cli python fabric/tools/fx.py run borders r
 
 結果は `Files/export/` の `world_overture_borders.csv`(組ごと)、`world_overture_borders_summary.csv`(まとめ)、`world_overture_borders_counts.csv`(棟数)、`world_overture_borders_run.csv`(使った線と建物の数)に出る。
 
+### 面積と条件を変えて数え直す
+
+全国と全世界の集計が `Completed` になった後に動かす。保存済みの建物表を読み、実行の記録(`run_log`)に1行を足す。ほかの表は書き換えない。試用版の F4 では、どちらの地図も約1分半かかった。1回目の直後は Spark の枠が空いておらず、2回目が HTTP 430 で断られることがある。1分ほど待って、もう一度動かす。
+
+```sh
+uv run --with ms-fabric-cli python fabric/tools/fx.py deploy thresholds
+FX_WAIT=600 uv run --with ms-fabric-cli python fabric/tools/fx.py run thresholds region=japan source=gsi
+FX_WAIT=600 uv run --with ms-fabric-cli python fabric/tools/fx.py run thresholds region=world source=overture
+```
+
+結果は `Files/export/` の `japan_gsi_thresholds.csv` と `world_overture_thresholds.csv` に出る。中身は、条件と区画ごとの棟数。世界の集計(`region=world`)から動かしても、数えるのは日本の区画だけ。
+
 ### 実行の続きを待つ
 
 `fx.py run` と `fx.py wait` は、手元で待つ秒数を `FX_WAIT` から読み取る。指定しなければ50秒で待つのをやめる。`NotStarted` や `InProgress` で終了したときも、Fabric 側の実行はそのまま続く。
@@ -215,8 +228,8 @@ Fabric の `aggregate` ノートブックは、建物が開いた方角と最寄
 | 命令 | 作るもの |
 |---|---|
 | `fx.py get Files/export/名前.csv 手元/名前.csv` | Fabric が書き出した CSV の写し |
-| `summarize.py 手元のフォルダ` | 香川、全国、全世界の `*_cells.csv` から、国別・緯度別の集計表と、開いた方角と道の方角ごとの棟数の表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる。海外の北半球のうち、北緯30〜45度だけの値も出す。世界の300軒の正答率は、国別にもまとめる。国境の両側の表は、そのまま写す |
-| `wide.py` | [results/](results/README.md) の区画別の棟数から、約100km四方のまとまりで出した国別・緯度別の95%区間と、日本の区画を家の多さで分けた表を作る。`summarize.py` を動かし直したら、続けて動かす |
+| `summarize.py 手元のフォルダ` | 香川、全国、全世界の `*_cells.csv` から、国別・緯度別の集計表と、開いた方角と道の方角ごとの棟数の表を作る。`*_north.csv` の区画別の正答率は、日本、海外の北半球、海外の南半球に分けてまとめる。海外の北半球のうち、北緯30〜45度だけの値も出す。世界の300軒の正答率は、国別にもまとめる。国境の両側の表は、そのまま写す。条件を変えた棟数の表は、地図の版が集計と同じことを確かめてから写す |
+| `wide.py` | [results/](results/README.md) の区画別の棟数から、約100km四方のまとまりで出した国別・緯度別の95%区間と、日本の区画を家の多さで分けた表、面積と条件を変えて数え直した比の表を作る。`summarize.py` を動かし直したら、続けて動かす |
 | `outlines.py` | 公開中の Overture の地図から、ハンガリーの3か所の家の輪郭を取り出す。`duckdb` を使う |
 | `figures.py` | [results/](results/README.md) の集計表から [images/minami/](../images/minami) の図を作る。図に書く Overture の版は、`world_group.csv` の `version` 列から取る |
 | `check_article.py` | [記事の下書き](../article/draft.md)、[README.md](../README.md)、[結果](../idea/plan/result.md) の数字が、集計表と合っているかの確認。照合していない数字が残っていても失敗する。集計表に無い数字は、理由を付けて `KNOWN` に入れる。公開表の `inf` と、記事が参照する画像も確かめる |
