@@ -1,9 +1,18 @@
-# Microsoft Fabric コンテスト2026 応募一覧（2026年12月29日取得）
+# Microsoft Fabric コンテスト2026 応募一覧（2026年12月29日取得、2027年1月1日に追加分を確認）
 
-取得元: Zenn の記事ごとの公開データ（https://zenn.dev/api/articles/{slug} の `contest` 欄がコンテストID 19 の記事）。コンテストページの応募件数は44。
+取得元: Zenn の記事ごとの公開データ（https://zenn.dev/api/articles/{slug} の `contest` 欄がコンテストID 19 の記事）。コンテストページの応募件数は、12月29日の時点で44。
 締切はコンテストページのデータでは2027-01-11 23:59（日本時間）。記事データの `ended_at` は2027-01-03になっていて、食い違っている。
 
-## Fabric を扱う記事（44本）
+## 2027年1月1日に見つけた追加の記事（4本、合わせて48本）
+
+一覧は https://zenn.dev/api/articles?contest_slug=microsoft-fabric-2026 から取った。題名を見る限り、建物の形や家の向き、地図どうしの比較を扱ったものは無い。本文は確かめていない。公開の直前に、もう一度確かめる。
+
+- 2027-01-01 [将棋AIは長く考えた側が勝つのか？　自作AIの2,000局をMicrosoft Fabricで分析した](https://zenn.dev/keison8864/articles/fabric-shogi-ai-time-usage) — いいね0
+- 2027-01-01 [インターネットの発言が購買行動に及ぼす影響の天気予報化 ― Microsoft Fabric を用いて](https://zenn.dev/oikko/articles/buzz-tenki-yohou-fabric) — いいね1
+- 2026-12-31 [伝票を1枚抜くと、警告が消えた。Microsoft Fabricで売上照合を26万通り試す](https://zenn.dev/yuusuke9228/articles/82079c7d4f897c) — いいね1
+- 2026-12-29 [発注業務、めんどくさすぎ！ Fabric Appsで発注アプリを作ってみた](https://zenn.dev/nozopipi/articles/fabric-apps-supply-board) — いいね1
+
+## Fabric を扱う記事（12月29日の時点、44本）
 
 - 2026-12-29 [「来年まで持ちますか？」に、車検の記録2,500万件で答えるアプリを Microsoft Fabric で作ってみた](https://zenn.dev/nomhiro/articles/fabric-inspection-outlook) — いいね0
 - 2026-12-27 [Fabricアイテム命名チェックアプリ（Rayfin） ~設計と実装でAI Agentを使い分ける~](https://zenn.dev/reireireijinjin/articles/76dca37c2338f6) — いいね0
