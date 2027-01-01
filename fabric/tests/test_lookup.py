@@ -51,9 +51,10 @@ def test_says_which_hemisphere(capsys, lat, lon, place):
     assert lookup(capsys, lat, lon, row).splitlines()[0] == f"world OpenStreetMap 2026-12-16.0 {place}"
 
 
-def test_cells_next_to_zero_have_no_minus(capsys):
-    row = WORLD.iloc[:1].assign(cell_y=-1, cell_x=-1)
-    assert "南緯0.00〜0.05 西経0.00〜0.05\n" in lookup(capsys, -0.01, -0.01, row)
+@pytest.mark.parametrize("v, place", [(-1, "南緯0.00〜0.05 西経0.00〜0.05"), (0, "北緯0.00〜0.05 東経0.00〜0.05")])
+def test_cells_next_to_zero(capsys, v, place):
+    row = WORLD.iloc[:1].assign(cell_y=v, cell_x=v)
+    assert lookup(capsys, (v + 0.5) / 20, (v + 0.5) / 20, row).splitlines()[0].endswith(" " + place)
 
 
 def test_ratio_without_interval(capsys):
