@@ -43,11 +43,14 @@ def good(tmp_path_factory):
             put(p, region, source, "north", c[["cell_y", "cell_x", "country", "country_ja", "lat_band"]].assign(houses=900, n=300, south=0.95, sunny=0.95))
             put(p, region, source, "confirm", any_table)
             put(p, region, source, "thresholds", any_table)
+            put(p, region, source, "latitude", any_table)
     for t in ("capitals", "foreign"):
         put(p, "japan", "gsi", t, any_table)
+    for source in ("gsi", "overture"):
+        put(p, "kagawa_roofs", source, "roofs", any_table)
     for t in ("bases", "bases_each"):
         put(p, "japan", "gsi", t, any_table, release=OSM)
-    for t in ("borders", "borders_summary", "borders_counts", "borders_run"):
+    for t in ("borders", "borders_summary", "borders_counts", "borders_run", "countries", "north_countries"):
         put(p, "world", "overture", t, any_table)
     return p
 
@@ -94,6 +97,8 @@ def part(name, f):
     (lambda src: (src / "world_overture_confirm.csv").unlink(), "world_overture_confirm.csv"),
     (lambda src: (src / "world_overture_borders_run.csv").unlink(), "world_overture_borders_run.csv"),
     (lambda src: (src / "japan_gsi_north.csv").unlink(), "japan_gsi_north.csv"),
+    (stale("world_overture_countries", built="world-overture-0"), "world_overture_countries.csv"),
+    (lambda src: (src / "world_overture_north_countries.csv").unlink(), "world_overture_north_countries.csv"),
     (stale("japan_gsi_confirm", version="etag-0"), "japan_gsi_confirm.csv"),
     (stale("japan_gsi_foreign", built="japan-gsi-0"), "japan_gsi_foreign.csv"),
     (stale("world_overture_borders", built="world-overture-0"), "world_overture_borders.csv"),
@@ -224,12 +229,23 @@ def test_download_stops_when_the_file_changes(server):
     assert h.count == 2, "版が替わったら、取り直さずに止める"
 
 
+def test_pipeline_counts_roofs_only_when_asked():
+    """big_from は、2つの取り込みと roofs に同じ値で渡る。roofs は、2つの地図の集計が済んでから動く"""
+    top = json.loads((FABRIC / "minami.DataPipeline/pipeline-content.json").read_text())["properties"]
+    assert top["parameters"]["big_from"]["defaultValue"] == ""
+    assert [a["name"] for a in top["activities"]] == ["use_gsi", "use_overture", "use_roofs", "use_extra"]
+    assert [[d["activity"] for d in a["dependsOn"]] for a in top["activities"]] == [[], ["use_gsi"], ["use_overture"], ["use_roofs"]]
+    inner = {a["name"]: a["typeProperties"]["parameters"] for t in top["activities"] for a in t["typeProperties"]["ifTrueActivities"]}
+    value = "@pipeline().parameters.big_from"
+    assert {k for k, p in inner.items() if p.get("big_from", {}).get("value", {}).get("value") == value} == {"ingest_gsi", "ingest_overture", "roofs"}
+
+
 def test_pipeline_makes_every_file_to_publish():
     """手順どおりに動かせば、公開に要る CSV がそろう。国境の表と、条件を変えた表は、borders と thresholds を別に動かして作る"""
     top = json.loads((FABRIC / "minami.DataPipeline/pipeline-content.json").read_text())["properties"]["activities"]
     steps = next(a for a in top if a["name"] == "use_extra")["typeProperties"]["ifTrueActivities"]
     runs = {(a["typeProperties"]["notebookId"], *(a["typeProperties"]["parameters"][k]["value"] for k in ("region", "source"))) for a in steps}
     jp, world = ("japan", "gsi"), ("world", "overture")
-    assert runs == {(f"{{{{{n}.Notebook}}}}", *r) for n, r in (("confirm", jp), ("bases", jp), ("foreign", jp), ("north", jp), ("north", world), ("confirm", world))}
+    assert runs == {(f"{{{{{n}.Notebook}}}}", *r) for n, r in (("confirm", jp), ("bases", jp), ("foreign", jp), ("north", jp), ("north", world), ("confirm", world), ("countries", jp), ("countries", world))}
     # Spark は同時に1本しか動かせないので、1つずつ順に動かす
     assert [[d["activity"] for d in a["dependsOn"]] for a in steps] == [[]] + [[a["name"]] for a in steps[:-1]]

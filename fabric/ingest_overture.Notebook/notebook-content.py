@@ -24,6 +24,7 @@
 region = "kagawa"
 bbox = "133.45,34.00,134.45,34.60"  # 西,南,東,北。空なら全世界
 release = "2026-12-16.0"
+big_from = ""  # この面積(m2)以上の建物は、欠けが無くても1棟1行で残す。空なら、欠けのある建物だけを残す
 
 # METADATA ********************
 
@@ -47,7 +48,7 @@ release = "2026-12-16.0"
 
 from pyspark.sql import functions as F
 
-cells = box_cells(bbox)
+cells, keep = box_cells(bbox), float(big_from or "inf")
 b = spark.read.parquet(*overture_files(release, "buildings", "building")).where("sources[0].dataset = 'OpenStreetMap'")
 if bbox:
     w, s, e, n = (float(v) for v in bbox.split(","))
@@ -56,7 +57,7 @@ if bbox:
 
 def work(it):
     for d in it:
-        yield measure_overture(d, cells)
+        yield measure_overture(d, cells, keep)
 
 
 save(b.select("geometry").mapInPandas(work, MEASURED), "stg_building", "overture", release)

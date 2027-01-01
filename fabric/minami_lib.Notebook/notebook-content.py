@@ -439,27 +439,28 @@ def cut_cells(d, cells):
     return d[(d.cell_x >= x0) & (d.cell_x < x1) & (d.cell_y >= y0) & (d.cell_y < y1)]
 
 
-def pack(d, whole=None, lost=None):
-    """欠けのある建物は1棟1行、それ以外は区画ごとの棟数だけにする"""
+def pack(d, whole=None, lost=None, big_from=np.inf):
+    """欠けのある建物は1棟1行、それ以外は区画ごとの棟数だけにする。
+    big_from を渡すと、その面積(m2)以上の建物は、欠けが無くても1棟1行で残す。四角い建物では heading が空になる"""
     cols = [c.split()[0] for c in MEASURED.split(", ")]
     whole = np.ones(len(d), bool) if whole is None else whole
     lost = np.zeros(len(d), bool) if lost is None else lost
     n = pd.DataFrame({"cell_y": d.cell_y, "cell_x": d.cell_x, "n_all": whole, "n_lost": lost,
                       "n_house": whole & (d.area >= AREA[0]) & (d.area <= HOUSE)})
     n = n.groupby(["cell_y", "cell_x"], as_index=False).sum()
-    q = d[whole & d.heading.notna()]
+    q = d[whole & (d.heading.notna() | (d.area >= big_from))]
     out = pd.concat([q, n], ignore_index=True).reindex(columns=cols)
     for c in ("n_all", "n_house", "n_lost"):
         out[c] = out[c].astype("Int64")
     return out
 
 
-def measure_overture(d, cells):
+def measure_overture(d, cells, big_from=np.inf):
     """geometry(WKB)の表 → 測った表"""
-    return pack(cut_cells(measure(*wkb_coords(d.geometry.tolist(), 3)), cells))
+    return pack(cut_cells(measure(*wkb_coords(d.geometry.tolist(), 3)), cells), big_from=big_from)
 
 
-def measure_gsi(blobs, cells):
+def measure_gsi(blobs, cells, big_from=np.inf):
     """(タイルの中身, x, y) の並び → 測った表と、道の表(区画ごと)"""
     B, R = [], []
     for blob, x, y in blobs:
@@ -471,7 +472,7 @@ def measure_gsi(blobs, cells):
     empty = pd.DataFrame(columns=["lon", "lat", "area", "fill", "heading", "whole", "lost"])
     b = cut_cells(pd.concat(B, ignore_index=True) if B else empty, cells)
     r = pd.DataFrame({"geometry": [w for xy, n in R for w in line_wkb(xy, n)]})
-    return pack(b, b.whole.to_numpy(bool), b.lost.to_numpy(bool)), road_cells(r)
+    return pack(b, b.whole.to_numpy(bool), b.lost.to_numpy(bool), big_from), road_cells(r)
 
 
 def road_cells(r):
@@ -614,6 +615,39 @@ def group_stats_counts(c, pairs, times=2000, seed=1):
             v = c[k].dropna() if k in c else pd.Series(dtype=float)
             rows.append({"name": k, "cells": m_cells, "n": int(sa + sb), "ratio": np.exp(e), "lo": lo, "hi": hi, "median": v.median(), "cells_over_1": int((v > 1).sum()), "cells_with_ratio": len(v)})
     return pd.DataFrame(rows).replace([np.inf, -np.inf], np.nan)
+
+
+PLACE = ["cells", "houses_ns", "notched", *(k + end for k in ("ns_all", "ns_side", "ew_side", "sun") for end in ("", "_lo", "_hi", "_median")),
+         *(k + end for k in ("street_ns", "street_ew") for end in ("", "_lo", "_hi")), "to_road", "from_road"]
+
+
+def street_pull(c, times=2000, seed=1):
+    """道の側に開く力を、南北に開いた家と東西に開いた家から別々に出す。区間は区画を選び直して出す"""
+    s, at, out = c[COUNTS].to_numpy(float), {k: i for i, k in enumerate(COUNTS)}, {}
+    w = np.random.default_rng(seed).multinomial(len(c), np.full(len(c), 1 / len(c)), size=times) @ s if len(c) > 1 else None
+    for name, used in {"street_ns": ("S_S", "N_S", "N_N", "S_N"), "street_ew": ("E_E", "W_E", "W_W", "E_W")}.items():
+        a, b, p, q = (at[k] for k in used)
+        f = lambda t: np.sqrt(t[..., a] * t[..., p] / (t[..., b] * t[..., q]))
+        t = s.sum(0)
+        if t[[a, b, p, q]].all():
+            out[name] = f(t)
+            if w is not None:
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    out[name + "_lo"], out[name + "_hi"] = np.nanquantile(f(w), [0.025, 0.975])
+    return out
+
+
+def place_stats(c):
+    """区画の表を1つの国や緯度の帯にまとめた1行。cell_stats の列がある表を渡す"""
+    c = c.sort_values(["cell_y", "cell_x"])  # 行の並びが変わっても、選び直す区画が変わらないようにする
+    g, t = group_stats(c).set_index("name"), c[COUNTS].sum()
+    r = {"cells": len(c), "houses_ns": int(c.ns_all_n.sum()), "notched": c.notched.median()} | street_pull(c)
+    for k in ("ns_all", "ns_side", "ew_side", "sun"):
+        r |= {k: g.ratio[k], k + "_lo": g.lo[k], k + "_hi": g.hi[k], k + "_median": g["median"][k]}
+    known = t[[k for k in COUNTS if k[-1] != "X"]].sum()
+    for k, sides in (("to_road", ("E_E", "N_N", "W_W", "S_S")), ("from_road", ("E_W", "W_E", "N_S", "S_N"))):
+        r[k] = t[list(sides)].sum() / known if known else np.nan
+    return pd.DataFrame([r]).reindex(columns=PLACE).replace([np.inf, -np.inf], np.nan)
 
 # METADATA ********************
 

@@ -21,8 +21,10 @@ STAMP = ["region", "source", "version", "min_ns", "built"]  # minami_lib の exp
 RUNS = [
     ("kagawa", "gsi", "0", ["cells", "group"]),
     ("kagawa", "overture", "0", ["cells", "group"]),
-    ("japan", "gsi", "0", ["cells", "group", "north", "confirm", "capitals", "bases", "bases_each", "foreign", "thresholds"]),
-    ("world", "overture", "400", ["cells", "group", "north", "confirm", "borders", "borders_summary", "borders_counts", "borders_run", "thresholds"]),
+    ("japan", "gsi", "0", ["cells", "group", "north", "latitude", "confirm", "capitals", "bases", "bases_each", "foreign", "thresholds"]),
+    ("world", "overture", "400", ["cells", "group", "north", "latitude", "countries", "north_countries", "confirm", "borders", "borders_summary", "borders_counts", "borders_run", "thresholds"]),
+    ("kagawa_roofs", "gsi", "0", ["roofs"]),
+    ("kagawa_roofs", "overture", "0", ["roofs"]),
 ]
 nb = (ROOT / "confirm.Notebook/notebook-content.py").read_text()
 at = nb.index("PILOT = [")
@@ -35,37 +37,6 @@ def in_pilot(c):
     for _, _, w, s, e, n in PILOT:
         seen |= ((c.cell_x < e * k) & (c.cell_x + 1 > w * k) & (c.cell_y < n * k) & (c.cell_y + 1 > s * k)).to_numpy()
     return seen.astype(int)
-
-
-def pull(c, times=2000):
-    """道の側に開く力を、南北の家と東西の家から別々に出す。区間は区画を選び直して出す"""
-    s = c[C].to_numpy(float)
-    at = {k: i for i, k in enumerate(C)}
-    w = np.random.default_rng(1).multinomial(len(c), np.full(len(c), 1 / len(c)), size=times) @ s if len(c) > 1 else None
-    out = {}
-    for name, (a, b, p, q) in {"street_ns": ("S_S", "N_S", "N_N", "S_N"), "street_ew": ("E_E", "W_E", "W_W", "E_W")}.items():
-        f = lambda t: np.sqrt(t[..., at[a]] * t[..., at[p]] / (t[..., at[b]] * t[..., at[q]]))
-        with np.errstate(divide="ignore", invalid="ignore"):
-            t = s.sum(0)
-            out[name] = float(f(t)) if all(t[at[k]] for k in (a, b, p, q)) else np.nan
-            if w is not None and not np.isnan(out[name]):
-                out[name + "_lo"], out[name + "_hi"] = np.nanquantile(f(w), [0.025, 0.975])
-    t = c[C].sum()
-    known = t[[k for k in C if k[-1] != "X"]].sum()
-    out["to_road"] = sum(t[f"{d}_{d}"] for d in "ENWS") / known
-    out["from_road"] = sum(t[f"{d}_{e}"] for d, e in ("EW", "WE", "NS", "SN")) / known
-    return out
-
-
-def table(c, by):
-    rows = []
-    for k, d in c.groupby(by):
-        g = lib["group_stats"](d).set_index("name")
-        r = dict(zip(by, k if isinstance(k, tuple) else (k,))) | {"cells": len(d), "houses_ns": int(d.ns_all_n.sum()), "notched": d.notched.median()}
-        for n in ("ns_all", "ns_side", "ew_side", "sun"):
-            r |= {n: g.ratio[n], n + "_lo": g.lo[n], n + "_hi": g.hi[n], n + "_median": g["median"][n]}
-        rows.append(r | pull(d))
-    return pd.DataFrame(rows)
 
 
 def short(v):
@@ -123,7 +94,10 @@ def publish(tables):
     for source in ("gsi", "overture"):
         out[source, "kagawa_counts.csv"] = counts(tables["kagawa", source, "cells"])
         out[source, "kagawa_group.csv"] = tables["kagawa", source, "group"]
-    for region, source, _, names in RUNS[2:]:
+        out[source, "kagawa_roofs.csv"] = tables["kagawa_roofs", source, "roofs"]
+    for region, source, _, names in RUNS:
+        if region not in ("japan", "world"):
+            continue
         c = tables[region, source, "cells"]
         c = c[c.enough].copy()
         c["lat"], c["lon"] = c.lat.round(3), c.lon.round(3)
@@ -131,19 +105,11 @@ def publish(tables):
         k[["lat", "lon"]] = k[["lat", "lon"]].astype(str)
         out[source, f"{region}_cells.csv"] = k
         out[source, f"{region}_counts.csv"] = counts(c)
-        c["place"] = np.where(c.country == "JPN", "日本", "ほか")
-        out[source, f"{region}_latitude.csv"] = table(c, ["lat_band", "place"])
-        if region == "world":
-            out[source, "world_countries.csv"] = table(c, ["country", "country_ja"]).sort_values("cells", ascending=False)
         for t in names:
             if t not in ("cells", "north", "thresholds"):
                 out["overture" if t.startswith("bases") else source, f"{region}_{t}.csv"] = tables[region, source, t]
         out[source, "japan_thresholds_counts.csv"] = tables[region, source, "thresholds"]
         n = tables[region, source, "north"]
-        if region == "world":
-            by = n[n.n == 300].groupby(["country", "country_ja"])
-            by = by.agg(cells=("south", "size"), south_median=("south", "median"), sunny_median=("sunny", "median")).reset_index()
-            out[source, "world_north_countries.csv"] = by.sort_values("cells", ascending=False, kind="stable")
         n["place"] = np.where(n.country == "JPN", "日本", np.where(n.cell_y >= 0, "海外の北半球", "海外の南半球"))
         # 日本とほぼ同じ緯度の海外。「海外の北半球」の一部なので、行を写して足す
         n = pd.concat([n, n[(n.country != "JPN") & n.lat_band.isin(["N30", "N35", "N40"])].assign(place="海外の北緯30〜45度")])
